@@ -5,9 +5,9 @@ export function hasPaymentMethods(pm: PaymentMethods | undefined): boolean {
   return Boolean(pm.cash || pm.debit_card || pm.credit_card || (pm.others && pm.others.length > 0));
 }
 
-// Resolves filter keys into display strings: the three built-ins are
-// translated by the caller (pass `labels`); everything else passes through
-// the raw other-payment-method string so the user sees the API value.
+// Translated labels for the three built-in methods, passed in by the caller.
+// matchingPaymentMethods returns these on a hit, and a station's raw `others`
+// string for anything else, so the user sees the API value.
 interface PaymentLabels {
   cash: string;
   debit_card: string;

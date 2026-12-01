@@ -33,9 +33,11 @@ interface HistoryFetchOptions {
 const HISTORY_DAYS = 28;
 const STATISTICS_DAYS = 84;
 
-// In-memory cache shared across all card instances on the page. Keyed by
-// entity_id — refresh interval is 30 min so a second card for the same
-// entity reuses the cached fetch instead of hitting the WS API again.
+// Page-wide cache, keyed by entity_id. It seeds a new card instance's first
+// render, keeps the last good series when a refetch fails, and takes the live
+// points appendCachedPoint adds. It saves no fetches: every instance refetches
+// on mount and every 30 min, and only concurrent fetches for one entity are
+// coalesced (`inflight`).
 const cache = new Map<string, HistoryPoint[]>();
 const inflight = new Map<string, Promise<HistoryPoint[]>>();
 

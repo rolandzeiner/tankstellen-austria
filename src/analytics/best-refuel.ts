@@ -9,8 +9,10 @@
 // or share them between users without re-running the analysis.
 //
 // DST: chunks are split at UTC hour boundaries and labelled with the
-// local clock-hour at the chunk start. Vienna's offset is always integer
-// hours, so the splits align with local hour boundaries on normal days.
+// clock-hour, in the caller's zone, at the chunk start. That matches local
+// hours only for whole-hour offsets, such as Vienna's; in a half- or
+// quarter-hour zone each chunk straddles two local hours and counts for the
+// first.
 // On the spring-forward day the local 02:00 bucket gets *less* total
 // duration that week (the 02–03 wall-clock hour vanishes); on fall-back
 // the 02:00 bucket gets *double* duration (two UTC hours both label as
@@ -21,11 +23,10 @@
 // Bucket population uses *duration-weighted chunks*, not hour-boundary
 // samples. For each step-function price interval we split at every hour
 // boundary it crosses and credit each (hour, weekday) bucket with the
-// active price weighted by the milliseconds spent in that bucket. This
-// removes the phase bias that hour-boundary sampling has when stations
-// update mid-hour (e.g. the legal 12:00 hike that lands at 12:14): the
-// 12:00 bucket now reflects ~14min × pre-hike + ~46min × post-hike
-// instead of being attributed entirely to the pre-hike price.
+// active price weighted by the milliseconds spent in that bucket.
+// Hour-boundary sampling would credit a whole hour to the price in force at
+// its start; with the legal noon hike landing at 12:14, the 12:00 bucket
+// instead gets ~14 min at the old price and ~46 min at the new one.
 //
 // IMPORTANT — aggregate min-of-N input: the upstream `HistoryPoint[]` for
 // this card is *not* a single station's posted price. It is the running
@@ -95,7 +96,8 @@ const WEEKDAY_P_MAX = 0.05;
 const WEEKDAY_SEED = 0x5eed;
 
 export interface HourlyEnvelope {
-  // Per hour-of-day (0-23). null when that hour has no samples.
+  // Per hour-of-day (0-23). null when that hour has fewer than
+  // MIN_BUCKET_COUNT chunks.
   minByHour: Array<number | null>;
   maxByHour: Array<number | null>;
 }
@@ -151,11 +153,10 @@ interface Chunk {
 // — since we always split at hour boundaries, that uniquely identifies the
 // hour-of-day for the whole chunk's duration.
 //
-// Defensive non-finite filter: upstream history.ts already drops `unavailable`
-// rows, but a NaN price leaking through (e.g. a malformed sensor value during
-// a brief integration glitch) would poison the per-week mean for the entire
-// week it landed in. Skip the chunk silently — a missed segment is far less
-// damaging than a NaN-poisoned weekMean.
+// Defensive non-finite filter: history.ts and the card's live append both
+// drop non-finite prices, but a NaN from any other caller would poison the
+// weekMean of its whole week. Skip the chunk silently: a missed segment is
+// far less damaging than a NaN-poisoned weekMean.
 function walkChunks(data: HistoryPoint[], now: number, clock: ZonedClock): Chunk[] {
   const out: Chunk[] = [];
   const emit = (price: number, start: number, end: number): void => {
@@ -428,16 +429,13 @@ function groupByDay(
 // edge is included.
 const EXPAND_TOLERANCE_EUR = 0.005;
 
-// Why no daytime tiebreaker on the seed: an earlier version of this code
-// preferred the most-daytime hour among any hours tied near the minimum.
-// On real aggregate fuel data many hours frequently share an identical
-// post-winsorise median (the per-week winsorise collapses several distinct
-// prices into the same clipped value, then per-week mean produces the same
-// delta). The tiebreaker would then yank the seed across the cluster — say
-// from hour 22 to hour 05 — and silently drop the truly cheapest hours
-// from the recommended window. We choose the honest answer over the
-// friendlier-looking one: seed = first absolute minimum, expand from
-// there, let the window land where the data says.
+// No daytime tiebreaker on the seed. On real aggregate fuel data many hours
+// often share an identical post-winsorise median (the per-week winsorise
+// collapses several distinct prices into the same clipped value, then the
+// per-week mean produces the same delta). A tiebreaker preferring daytime
+// hours would move the seed across that cluster, say from hour 22 to hour
+// 05, and drop the truly cheapest hours from the recommended window. So the
+// seed is the first absolute minimum and the window grows from there.
 
 // Walk circularly from the seed hour in both directions, including every
 // adjacent hour whose median is within EXPAND_TOLERANCE_EUR of the
@@ -447,8 +445,8 @@ const EXPAND_TOLERANCE_EUR = 0.005;
 // a sharp single cheap hour returns a 1-hour window.
 //
 // null when every hour is within tolerance: then no time of day is cheaper
-// than the rest and there is no window to recommend. (Without this check
-// the two walks met and the result was a 23-hour window missing the seed.)
+// than the rest and there is no window to recommend. (Without it the two
+// walks would overlap and return a 23-hour window that leaves out the seed.)
 function expandHourWindow(
   medians: number[],
   seedIdx: number,
@@ -488,8 +486,8 @@ function insideWindow(start: number, end: number): boolean[] {
 // at the cheapest such hour and grown with the same tolerance; it cannot
 // reach the window, since the hours between were out of tolerance. Two
 // disjoint cheap runs (cheap morning + cheap evening around an expensive
-// midday) are common on aggregate data; naming only one of them let a
-// single day of history swap which was shown.
+// midday) are common on aggregate data; naming only one of them would let a
+// single day of history swap which one is shown.
 function altWindow(
   medians: number[],
   inside: boolean[],

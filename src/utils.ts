@@ -1,4 +1,5 @@
-// Cross-cutting helpers + URL constants shared by the card and editor.
+// Cross-cutting helpers + URL constants for the card (utils/price.ts takes
+// MapLinkKind from here too).
 // Top-level (NOT under utils/) so the import path matches sibling
 // integrations (nextbike-austria, wiener-linien-austria) and the
 // portfolio-design "URL trust boundary" rule has a single owner.

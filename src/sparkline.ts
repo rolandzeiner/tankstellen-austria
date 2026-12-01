@@ -27,8 +27,9 @@ interface SparklineInput {
   showHourEnvelope: boolean;
   showNoonMarkers: boolean;
   hourEnvelope?: HourlyEnvelope | null;
-  // Best-refuel analysis output. When confident, the most recent past
-  // occurrence of its window is drawn as a band.
+  // Best-refuel analysis output. When it names a window (`hour` set), the
+  // most recent past occurrence of that window, and of the `alt_hour` window
+  // if there is one, is drawn as a band, whatever the confidence.
   analysis?: BestRefuelResult | null;
   // IANA zone the noon markers, the band and the envelope's hours use.
   timeZone: string;
@@ -134,8 +135,8 @@ function lastOccurrence(
   const at = clock.parts(now);
   const day = at.hour < hour ? clock.shiftDays(now, 1) : now;
   const startMs = clock.atHour(day, hour);
-  // hour_end is the exclusive end of the window (0-23). Defaults to a
-  // single-hour window when older results without hour_end show up.
+  // hour_end is the exclusive end of the window (0-23). It is optional in
+  // the type; without it the window is one hour.
   const end = hourEnd ?? (hour + 1) % 24;
   const spanHours = (end - hour + 24) % 24 || 1;
   return { startMs, endMs: startMs + spanHours * HOUR_MS };
