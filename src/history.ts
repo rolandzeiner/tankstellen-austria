@@ -23,7 +23,7 @@ interface RawStatisticsRow {
   mean?: number | null;
 }
 
-export interface HistoryFetchOptions {
+interface HistoryFetchOptions {
   // Default: 28 days, or 84 when the sensor records long-term statistics
   // (their hourly means outlive the recorder's purge). The analysis reads
   // the last 28 for the window and all of it for the weekday test.

@@ -9,7 +9,7 @@
  *  (`stations`, `fuel_type`, `attribution`, `dynamic_mode`, …). HA
  *  always populates `last_updated`, so it stays non-optional here to
  *  satisfy the card's `_resolveEntities` mapper without an extra guard. */
-export interface HassEntity {
+interface HassEntity {
   state: string;
   attributes: Record<string, unknown> & TankstellenEntityAttributes;
   last_changed?: string;
@@ -62,7 +62,7 @@ export interface HomeAssistant {
 }
 
 /** Marker every card config extends. */
-export interface LovelaceCardConfig {
+interface LovelaceCardConfig {
   type: string;
   [key: string]: unknown;
 }
@@ -178,7 +178,7 @@ export interface TankstellenAustriaCardConfig extends LovelaceCardConfig {
 // Absent keys stay absent both ways, so every default lives in one place,
 // the card's render code.
 
-export interface StationsOptions {
+interface StationsOptions {
   count?: number; // 0..5
   sort?: "price" | "distance";
   index?: boolean;
@@ -198,12 +198,12 @@ export interface StationsOptions {
   payment_mode?: "filter" | "highlight";
 }
 
-export interface HeaderOptions {
+interface HeaderOptions {
   show?: boolean;
   price?: boolean;
 }
 
-export interface ChartOptions {
+interface ChartOptions {
   show?: boolean;
   best_refuel?: boolean;
   median_line?: boolean;
@@ -212,14 +212,14 @@ export interface ChartOptions {
   min_max?: boolean;
 }
 
-export interface CarsOptions {
+interface CarsOptions {
   show?: boolean;
   fill_up?: boolean;
   consumption?: boolean;
   items?: CarConfig[];
 }
 
-export interface FooterOptions {
+interface FooterOptions {
   show?: boolean;
   adaptive_logo?: boolean;
 }
@@ -272,7 +272,7 @@ export interface Station {
   payment_methods?: PaymentMethods;
 }
 
-export interface TankstellenEntityAttributes {
+interface TankstellenEntityAttributes {
   friendly_name?: string;
   fuel_type?: string;
   fuel_type_name?: string;
@@ -302,7 +302,7 @@ export interface TankstellenEntity {
 // then keeps each one's values under `data[name]`, which is exactly the
 // grouped YAML shape (`stations`, `chart`, ...).
 
-export interface DeviceSelectorFilter {
+interface DeviceSelectorFilter {
   integration?: string;
   manufacturer?: string;
   model?: string;
@@ -313,7 +313,7 @@ export interface DeviceSelectorFilter {
 // is ORed. Matching is exact, case-sensitive string equality. `device` needs
 // HA 2026.8+ — older frontends ignore the key, so the picker simply narrows
 // less rather than erroring, which is safe under this repo's HA floor.
-export interface EntitySelectorFilter {
+interface EntitySelectorFilter {
   integration?: string;
   domain?: string | string[];
   device_class?: string | string[];
@@ -325,7 +325,7 @@ export interface EntitySelectorFilter {
 // Filters belong under `filter`. The flat `domain` / `integration` /
 // `device_class` keys are deprecated upstream (LegacyEntitySelector) and are
 // dropped without warning when a `filter` key is present, so never mix them.
-export interface EntitySelectorConfig {
+interface EntitySelectorConfig {
   filter?: EntitySelectorFilter | ReadonlyArray<EntitySelectorFilter>;
   multiple?: boolean;
   reorder?: boolean;
@@ -333,7 +333,7 @@ export interface EntitySelectorConfig {
   exclude_entities?: string[];
 }
 
-export type HASelector =
+type HASelector =
   | { entity: EntitySelectorConfig }
   | { boolean: Record<string, never> }
   | { text: { type?: "text" | "password" | "url" | "email"; multiline?: boolean } }
@@ -356,18 +356,18 @@ export type HASelector =
     }
   | { icon: { placeholder?: string } };
 
-export interface HaFormBaseSchema {
+interface HaFormBaseSchema {
   name: string;
   required?: boolean;
   // Shown while the key is unset; for a toggle, the state it draws.
   default?: unknown;
 }
 
-export interface HaFormSelectorSchema extends HaFormBaseSchema {
+interface HaFormSelectorSchema extends HaFormBaseSchema {
   selector: HASelector;
 }
 
-export interface HaFormExpandableSchema {
+interface HaFormExpandableSchema {
   type: "expandable";
   name: string;
   title?: string;

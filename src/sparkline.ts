@@ -15,13 +15,13 @@ import type { HistoryPoint } from "./history";
 import { monotoneRibbonPath, type Point } from "./utils/math";
 import { DAY_MS, HOUR_MS, zonedClock, type ZonedClock } from "./utils/tz";
 
-export interface MedianDelta {
+interface MedianDelta {
   key: "median_delta_below" | "median_delta_above" | "median_delta_equal";
   cents: string; // already formatted as "1.2" etc.
   cls: "median-delta-good" | "median-delta-bad" | "median-delta-neutral";
 }
 
-export interface SparklineInput {
+interface SparklineInput {
   points: HistoryPoint[]; // all history for the entity; the last 7 days are drawn
   showMedianLine: boolean;
   showHourEnvelope: boolean;

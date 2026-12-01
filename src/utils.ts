@@ -41,9 +41,9 @@ export function safeNavUri(raw: unknown): string {
 export type MapLinkKind = "google" | "apple" | "geo";
 
 /** The card-config choice: force a provider, or pick per device. */
-export type MapProvider = "auto" | "google" | "apple";
+type MapProvider = "auto" | "google" | "apple";
 
-export type NavPlatform = "ios" | "android" | "desktop";
+type NavPlatform = "ios" | "android" | "desktop";
 
 /** Detect the device family for map-link routing. Pure — UA string and
  *  touch-point count are injected so tests don't need to stub

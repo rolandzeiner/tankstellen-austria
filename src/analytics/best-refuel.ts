@@ -100,7 +100,7 @@ export interface HourlyEnvelope {
   maxByHour: Array<number | null>;
 }
 
-export type Confidence = "high" | "medium" | "low";
+type Confidence = "high" | "medium" | "low";
 
 // Counted facts about the last four weeks, shown next to the tip. Each is
 // a plain measurement with its sample size, not a model output: how much

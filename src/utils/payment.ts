@@ -8,7 +8,7 @@ export function hasPaymentMethods(pm: PaymentMethods | undefined): boolean {
 // Resolves filter keys into display strings: the three built-ins are
 // translated by the caller (pass `labels`); everything else passes through
 // the raw other-payment-method string so the user sees the API value.
-export interface PaymentLabels {
+interface PaymentLabels {
   cash: string;
   debit_card: string;
   credit_card: string;
