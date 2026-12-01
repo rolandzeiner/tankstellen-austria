@@ -204,7 +204,7 @@ The card's strings live in `src/localize/languages/{de,en}.json`, with `card` an
 | `src/analytics/best-refuel.ts` | The cheap-window analysis the chart and the facts list read. |
 | `src/utils/`, `src/utils.ts` | Pure helpers: config normalisers, entity discovery, price and distance formatting, payment filters, the zoned clock, map links. |
 | `src/localize/` | The card strings and their test. |
-| `src/shared-render.ts` | The version banner and cache-wipe reload. |
+| `src/version-banner.ts` | The portfolio's version banner, copied byte for byte from the card scaffold (don't edit it here). |
 
 ### Adding a card option
 
