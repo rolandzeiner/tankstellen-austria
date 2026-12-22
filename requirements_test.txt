@@ -2,6 +2,11 @@
 # pytest toolchain with `==`, so anything it already pins is listed here
 # only if we need a constraint PHACC does not impose.
 pytest-homeassistant-custom-component>=0.13.375,<0.14
+# TEMPORARY cap. PHACC 0.13.375 patches habluetooth.util.recover_adapter,
+# which habluetooth 10 removed, so every test errors at setup. PHACC leaves
+# habluetooth unpinned (HA 2026.10.4 itself ships 7.1.2). Remove the cap
+# once a PHACC release works with habluetooth 10.
+habluetooth<10
 # No floors for pytest-asyncio / pytest-cov / pytest-timeout / syrupy.
 # PHACC pins all four with `==` (1.4.0 / 7.1.0 / 2.4.0 / 6.1.1 as of
 # 0.13.373), so a floor here can never bind: it either matches PHACC and
