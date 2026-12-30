@@ -10,6 +10,7 @@ type Listener = () => void;
 
 interface FakeHass {
   callWS: ReturnType<typeof vi.fn>;
+  config?: { state: string };
   connection: {
     addEventListener: (event: string, listener: Listener) => void;
     ready: () => void;
@@ -59,7 +60,7 @@ function mount(hass: FakeHass | undefined, dom: string, preview = false): HTMLEl
 }
 
 function banner(root: HTMLElement): HTMLElement & { updateComplete: Promise<boolean> } {
-  const el = root.querySelector("rz-version-banner-r1");
+  const el = root.querySelector("rz-version-banner-r2");
   if (!el) throw new Error("no banner element");
   return el;
 }
@@ -91,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const root of roots.splice(0)) root.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -145,9 +147,9 @@ describe("version banner", () => {
 
   it("renders nothing in the edit dialog or before hass arrives", () => {
     expect(
-      mount(fakeHass("1.1.0"), domain(), true).querySelector("rz-version-banner-r1"),
+      mount(fakeHass("1.1.0"), domain(), true).querySelector("rz-version-banner-r2"),
     ).toBeNull();
-    expect(mount(undefined, domain()).querySelector("rz-version-banner-r1")).toBeNull();
+    expect(mount(undefined, domain()).querySelector("rz-version-banner-r2")).toBeNull();
   });
 
   it("shows nothing when the integration can't answer", async () => {
@@ -166,7 +168,6 @@ describe("version banner", () => {
     hass.callWS.mockResolvedValue({ version: "1.2.0" });
     hass.connection.ready();
     await settle(el.parentElement as HTMLElement);
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
     expect(text(el)).toContain("1.2.0");
   });
 
@@ -231,6 +232,95 @@ describe("version banner", () => {
     expect(b.type).toBe("button");
     expect(b.tabIndex).toBe(0);
     expect(el.shadowRoot?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+// HA's HTTP server comes up before the integrations: the socket is back, but
+// the command isn't registered, and the new card's URL comes last of all.
+describe("while Home Assistant is starting", () => {
+  const MINUTE = 60_000;
+
+  /** An HA whose answers follow `server`; `asked` counts the version requests. */
+  function starting(
+    dom: string,
+    server: { version: string | null; state: string },
+  ): { hass: FakeHass; asked: () => number } {
+    const hass = fakeHass("1.0.0");
+    let count = 0;
+    hass.callWS.mockImplementation(({ type }: { type: string }) => {
+      if (type === "get_config") return Promise.resolve({ state: server.state });
+      if (type === `${dom}/card_version`) count += 1;
+      return server.version === null
+        ? Promise.reject(new Error("unknown_command"))
+        : Promise.resolve({ version: server.version });
+    });
+    return { hass, asked: () => count };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it("asks until the integration answers and HA runs, then shows the update", async () => {
+    const dom = domain();
+    const server = { version: "1.0.0" as string | null, state: "RUNNING" };
+    const { hass, asked } = starting(dom, server);
+    const el = banner(mount(hass, dom));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked()).toBe(1);
+
+    server.version = null;
+    server.state = "NOT_RUNNING";
+    hass.connection.ready();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(el.hidden).toBe(true);
+    server.version = "1.1.0";
+    server.state = "STARTING";
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(el.hidden).toBe(true);
+    server.state = "RUNNING";
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(el.hidden).toBe(false);
+    expect(text(el)).toContain("1.1.0");
+
+    const settled = asked();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(asked()).toBe(settled);
+  });
+
+  it("holds back on a page opened during the start", async () => {
+    const dom = domain();
+    const server = { version: "1.1.0", state: "STARTING" };
+    const { hass } = starting(dom, server);
+    hass.config = { state: "STARTING" };
+    const el = banner(mount(hass, dom));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el.hidden).toBe(true);
+    server.state = "RUNNING";
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(el.hidden).toBe(false);
+  });
+
+  it("gives up on an integration that never answers, until the next mount", async () => {
+    const dom = domain();
+    const { hass, asked } = starting(dom, { version: null, state: "RUNNING" });
+    mount(hass, dom);
+    mount(hass, dom);
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(asked()).toBe(14);
+    mount(hass, dom);
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(asked()).toBe(15);
+  });
+
+  it("stops asking when no banner is left on the page", async () => {
+    const dom = domain();
+    const { hass, asked } = starting(dom, { version: null, state: "RUNNING" });
+    const root = mount(hass, dom);
+    await vi.advanceTimersByTimeAsync(0);
+    root.remove();
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(asked()).toBe(1);
   });
 });
 

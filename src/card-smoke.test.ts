@@ -186,10 +186,10 @@ describe("tankstellen-austria-card", () => {
       e.hass = hass();
     });
     const card = () => el.shadowRoot?.querySelector("ha-card");
-    expect(card()?.firstElementChild?.localName).toBe("rz-version-banner-r1");
+    expect(card()?.firstElementChild?.localName).toMatch(/^rz-version-banner-r\d+$/);
     (el as unknown as { preview: boolean }).preview = true;
     await el.updateComplete;
-    expect(card()?.querySelector("rz-version-banner-r1")).toBeNull();
+    expect(card()?.firstElementChild?.localName).not.toMatch(/^rz-version-banner/);
   });
 
   it("shows the loading state before hass arrives", async () => {
