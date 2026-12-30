@@ -16,10 +16,10 @@
   },
   "devDependencies": {
     "happy-dom": "21.0.4",
-    "vite-plus": "1.8.0"
+    "vite-plus": "1.12.0"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
   },
   "devEngines": {
     "packageManager": {
