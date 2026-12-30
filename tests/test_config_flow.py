@@ -1,12 +1,16 @@
 """Tests for the Tankstellen Austria config flow."""
 
+from datetime import timedelta
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.tankstellen_austria.api import (
     EControlConnectionError,
@@ -397,9 +401,8 @@ async def test_reconfigure_updates_entry_data_and_keeps_unique_id(
     assert refreshed.data[CONF_FUEL_TYPES] == ["DIE"]
     assert refreshed.data[CONF_SCAN_INTERVAL] == 60
     assert refreshed.data[CONF_INCLUDE_CLOSED] is False
-    # Drain the single reload task spawned by the update listener (fired by
-    # async_update_and_abort's entry-data change) so its coordinator
-    # first-refresh completes before fixture teardown.
+    # Drain the single reload task, so its coordinator first-refresh
+    # completes before fixture teardown.
     await hass.async_block_till_done()
 
 
@@ -408,8 +411,8 @@ async def test_reconfigure_after_options_save_wins(
 ) -> None:
     """Options and reconfigure write the same record to different stores.
 
-    Readers merge options over data, so an options save used to outrank
-    every later reconfigure silently. Reconfigure now clears options.
+    Readers merge options over data, so options left in place would outrank
+    a later reconfigure. Reconfigure clears them.
     """
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -443,6 +446,98 @@ async def test_reconfigure_after_options_save_wins(
     assert refreshed is not None
     assert refreshed.options == {}
     assert {**refreshed.data, **refreshed.options}[CONF_SCAN_INTERVAL] == 120
+
+
+@pytest.mark.parametrize("setup_failed", [False, True])
+async def test_reconfigure_reloads_once(
+    hass: HomeAssistant, mock_fetch, setup_failed: bool
+) -> None:
+    """New settings take effect at once, also when the setup had failed on the old.
+
+    The update listener exists only after a successful setup. A flow that
+    relies on it alone says "successful" while the entry stays dead.
+    """
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    await hass.config_entries.flow.async_configure(result["flow_id"], VALID_USER_INPUT)
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    if setup_failed:
+        with patch(
+            "custom_components.tankstellen_austria.async_setup_entry",
+            return_value=False,
+        ):
+            await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_ERROR
+
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    settings = {key: value for key, value in VALID_USER_INPUT.items() if key != "name"}
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {**settings, CONF_SCAN_INTERVAL: 60}
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data[CONF_SCAN_INTERVAL] == 60
+
+
+@pytest.mark.parametrize("move", [False, True])
+@pytest.mark.parametrize(
+    ("setup", "state"),
+    [
+        (None, ConfigEntryState.LOADED),
+        ({"return_value": False}, ConfigEntryState.SETUP_ERROR),
+        ({"side_effect": ConfigEntryNotReady}, ConfigEntryState.SETUP_RETRY),
+    ],
+)
+async def test_options_flow_reloads_once(
+    hass: HomeAssistant,
+    mock_fetch,
+    setup: dict[str, Any] | None,
+    state: ConfigEntryState,
+    move: bool,
+) -> None:
+    """Saved options take effect at once, also when the setup had failed.
+
+    With and without a new location, which changes the unique_id as well.
+    """
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    await hass.config_entries.flow.async_configure(result["flow_id"], VALID_USER_INPUT)
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    if setup is not None:
+        with patch("custom_components.tankstellen_austria.async_setup_entry", **setup):
+            await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is state
+
+    settings = {key: value for key, value in VALID_USER_INPUT.items() if key != "name"}
+    if move:
+        settings["location"] = {"latitude": 47.0707, "longitude": 15.4395}
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {**settings, CONF_SCAN_INTERVAL: 60}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.update_interval == timedelta(minutes=60)
 
 
 async def test_reconfigure_cannot_connect(hass: HomeAssistant, mock_fetch) -> None:

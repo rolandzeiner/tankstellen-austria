@@ -11,17 +11,22 @@ config-flow or coordinator tests:
 
 from __future__ import annotations
 
+import asyncio
+import importlib.util
 import logging
+import sys
+from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.components.lovelace.resources import ResourceStorageCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.tankstellen_austria import async_remove_entry
+from custom_components.tankstellen_austria import async_remove_entry, card_registration
 from custom_components.tankstellen_austria.card_registration import (
     JSModuleRegistration,
 )
@@ -59,7 +64,7 @@ async def test_websocket_card_version_returns_const(hass: HomeAssistant) -> None
     We invoke the inner async handler directly via its wrapped attribute
     rather than spinning up the real ``http`` + ``websocket_api`` stack —
     the latter leaves daemon threads behind that fail the
-    ``pytest-homeassistant-custom-component`` thread-leak teardown check.
+    ``pytest-homeassistant`` thread-leak teardown check.
     The ``send_result`` payload is the contract; the dispatch wrapper is
     HA-owned and not what we're guarding here.
     """
@@ -156,7 +161,7 @@ def _build_lovelace(
     Picking the right one per-test keeps the duck-typed check honest.
     """
     resources = MagicMock()
-    resources.loaded = True
+    resources.async_get_info = AsyncMock()
     resources.async_items = MagicMock(return_value=list(items))
     resources.async_create_item = AsyncMock()
     resources.async_update_item = AsyncMock()
@@ -314,6 +319,95 @@ async def test_register_card_delete_recreate_when_update_fails(
     lovelace.resources.async_create_item.assert_awaited_once_with(
         {"res_type": "module", "url": f"{CARD_URL}?v={CARD_VERSION}"}
     )
+
+
+# HA reads the stored resource list when a client first asks for it, so at
+# the end of a start it usually isn't loaded. These run against HA's own
+# collection, with the read made slow enough to overlap.
+
+
+def _stored_lovelace(
+    hass: HomeAssistant, hass_storage: dict[str, Any], *urls: str
+) -> ResourceStorageCollection:
+    """Install HA's own resource collection over a stored, still unread list."""
+    hass_storage["lovelace_resources"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": "lovelace_resources",
+        "data": {
+            "items": [
+                {"id": f"id{index}", "url": url, "type": "module"}
+                for index, url in enumerate(urls)
+            ]
+        },
+    }
+    resources = ResourceStorageCollection(hass, MagicMock())
+    read = resources.store._async_load
+
+    async def _slow_read() -> Any:
+        await asyncio.sleep(0.01)
+        return await read()
+
+    resources.store._async_load = _slow_read  # type: ignore[method-assign]
+    lovelace = MagicMock(spec_set=("resource_mode", "resources"))
+    lovelace.resource_mode = "storage"
+    lovelace.resources = resources
+    hass.data["lovelace"] = lovelace
+    return resources
+
+
+def _sibling_registration(monkeypatch: pytest.MonkeyPatch, url: str) -> ModuleType:
+    """Load card_registration.py a second time, as another integration would."""
+    name = f"{card_registration.__name__}_sibling"
+    spec = importlib.util.spec_from_file_location(name, card_registration.__file__)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "CARD_URL", url)
+    return module
+
+
+async def test_register_card_loads_the_stored_list(
+    hass: HomeAssistant, hass_storage: dict[str, Any], _disable_card_path_skip
+) -> None:
+    """The first page opened after an update already gets the new URL."""
+    _stub_static(hass)
+    resources = _stored_lovelace(
+        hass, hass_storage, f"{CARD_URL}?v=0.0.0", "/other/card.js?v=1"
+    )
+
+    await JSModuleRegistration(hass).async_register()
+
+    assert [item["url"] for item in resources.async_items()] == [
+        f"{CARD_URL}?v={CARD_VERSION}",
+        "/other/card.js?v=1",
+    ]
+
+
+async def test_register_card_keeps_a_sibling_update(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    _disable_card_path_skip,
+) -> None:
+    """Two integrations registering at the same moment both keep their URL."""
+    _stub_static(hass)
+    sibling_url = "/sibling/card.js"
+    resources = _stored_lovelace(
+        hass, hass_storage, f"{CARD_URL}?v=0.0.0", f"{sibling_url}?v=0.0.0"
+    )
+    sibling = _sibling_registration(monkeypatch, sibling_url)
+
+    await asyncio.gather(
+        JSModuleRegistration(hass).async_register(),
+        sibling.JSModuleRegistration(hass).async_register(),
+    )
+
+    assert [item["url"] for item in resources.async_items()] == [
+        f"{CARD_URL}?v={CARD_VERSION}",
+        f"{sibling_url}?v={CARD_VERSION}",
+    ]
 
 
 # ---------------------------------------------------------------------

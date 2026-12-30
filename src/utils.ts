@@ -1,4 +1,5 @@
-// Cross-cutting helpers + URL constants shared by the card and editor.
+// Cross-cutting helpers + URL constants for the card (utils/price.ts takes
+// MapLinkKind from here too).
 // Top-level (NOT under utils/) so the import path matches sibling
 // integrations (nextbike-austria, wiener-linien-austria) and the
 // portfolio-design "URL trust boundary" rule has a single owner.
@@ -41,9 +42,9 @@ export function safeNavUri(raw: unknown): string {
 export type MapLinkKind = "google" | "apple" | "geo";
 
 /** The card-config choice: force a provider, or pick per device. */
-export type MapProvider = "auto" | "google" | "apple";
+type MapProvider = "auto" | "google" | "apple";
 
-export type NavPlatform = "ios" | "android" | "desktop";
+type NavPlatform = "ios" | "android" | "desktop";
 
 /** Detect the device family for map-link routing. Pure — UA string and
  *  touch-point count are injected so tests don't need to stub

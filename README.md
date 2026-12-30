@@ -155,7 +155,7 @@ Home Assistant loads the card for you on dashboards in storage mode, the default
 |---|---|
 | `/tankstellen-austria/tankstellen-austria-card.js` | JavaScript module |
 
-The minimal card finds every Tankstellen Austria sensor on its own:
+The minimal card finds every Tankstellen Austria price sensor on its own:
 
 ```yaml
 type: custom:tankstellen-austria-card
@@ -184,7 +184,7 @@ cars:
 
 | Option | Default | Description |
 |---|---|---|
-| `entities` | all sensors | List of this integration's price sensors, one tab each |
+| `entities` | all price sensors | List of this integration's price sensors, one tab each |
 | `language` | Home Assistant's | `de` or `en` |
 | `tab_labels` | `{}` | Your own tab label per entity |
 

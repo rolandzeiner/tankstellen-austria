@@ -7,6 +7,8 @@
 // from it.
 import { defineConfig } from "vite-plus";
 
+import stripCssComments from "./scripts/strip-css-comments.mjs";
+
 // MUST be a legal comment — `/*! ... */` — not `//`. The minifier strips
 // ordinary comments including a `//` banner, silently. `comments: { legal:
 // true }` below is the other half of the same requirement.
@@ -15,9 +17,12 @@ const banner =
 
 // Dev vs prod comes from Vite's mode, not from a watch env var: `npm run dev`
 // passes `--mode development`, a plain `vp build` is production.
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const dev = mode === "development";
   return {
+    // Lit css templates are string data to the minifier, so their comments
+    // and indentation would ship. Production builds only.
+    plugins: [command === "build" && !dev && stripCssComments()].filter(Boolean),
     build: {
       // Library mode: one ES module, no index.html, no hashed file name.
       lib: {
@@ -44,13 +49,11 @@ export default defineConfig(({ mode }) => {
           minify: dev
             ? false
             : {
-                // Keep console.* — do NOT flip this to true. The card's console
-                // calls are its only client-side failure signal: most sit in
-                // catch blocks where dropping the call turns a caught error
-                // into a silent one, and the console.info version banner is
-                // how you confirm which bundle the browser actually loaded.
-                // dropConsole is all-or-nothing, so keeping warn/error means
-                // keeping everything.
+                // Keep console.* — do NOT flip this to true. The card's
+                // console.warn calls are its only client-side failure signal:
+                // most sit in catch blocks, where dropping the call turns a
+                // caught error into a silent one. dropConsole is
+                // all-or-nothing.
                 compress: { dropConsole: false },
                 mangle: true,
                 codegen: true,

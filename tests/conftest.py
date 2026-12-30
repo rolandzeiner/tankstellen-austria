@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.tankstellen_austria.const import (
     CONF_DYNAMIC_ENTITY,
@@ -21,8 +21,6 @@ from custom_components.tankstellen_austria.const import (
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
-
-pytest_plugins = ["pytest_homeassistant_custom_component"]
 
 
 def make_response_cm(resp: Any) -> MagicMock:
@@ -154,7 +152,7 @@ def no_deprecated_ha_api(
 ) -> Generator[None]:
     """Fail any test that trips Home Assistant's deprecation channel.
 
-    `frame.report_usage` logs through `_LOGGER.warning` and never calls
+    `frame.report_usage` logs through `_LOGGER` and never calls
     `warnings.warn`, so `pytest.ini`'s `error::DeprecationWarning` filter
     cannot see it. This is that filter's counterpart for HA's own channel,
     and it runs on every test rather than on one.
@@ -170,12 +168,10 @@ def no_deprecated_ha_api(
       *test* file. Governed by `core_behavior`, the strictest tier, and so
       the first to turn a warning into a `RuntimeError`.
 
-    Watching only the first shape is what let `device_registry.async_get_device`
-    reach a hard CI failure on 2026-08-29. The deprecation had been logging
-    since HA 2026.7, but only ever from the test file, so the old single-test
-    tripwire never saw it. Catching both shapes means a deprecation fails the
-    build while it is still a warning in our tier, which makes the eventual
-    flip to ERROR a no-op.
+    A call made from a test file only ever produces the second shape, so
+    watching the first alone would miss it until HA turns it into an error.
+    Catching both means a deprecation fails the build while it is still a
+    warning in our tier, which makes the eventual flip to ERROR a no-op.
 
     Records are read per phase via `get_records`, not from `caplog.text`:
     pytest installs a fresh handler for each of setup/call/teardown, so by

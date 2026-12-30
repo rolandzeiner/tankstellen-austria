@@ -2,9 +2,8 @@
 (INTEGRATION_VERSION) AND the card bundle's TS constant.
 
 If CARD_VERSION drifts from the served bundle, HA's frontend WebSocket
-check sees a mismatch, shows a reload banner, the reload re-serves the
-same mismatched JS, and the banner reappears — infinite loop for every
-user on an old card. If CARD_VERSION drifts from manifest.json, a
+check sees a mismatch and shows a reload banner to every user, which no
+reload can clear, since it re-serves the same mismatched JS. If CARD_VERSION drifts from manifest.json, a
 manifest-only release ships a stale card. Locking both equalities in CI
 catches one-sided bumps before they ship.
 """

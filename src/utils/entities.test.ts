@@ -8,7 +8,7 @@ const NOW = "2026-09-27T12:00:00Z";
 // during setup retry): no fuel_type, no stations — only generic attributes.
 const unavailable: { state: string; attributes: Record<string, unknown>; last_updated: string } = {
   state: "unavailable",
-  attributes: { friendly_name: "Wieselburg Diesel", unit_of_measurement: "€/L" },
+  attributes: { friendly_name: "Salzburg Diesel", unit_of_measurement: "€/L" },
   last_updated: NOW,
 };
 
@@ -28,15 +28,29 @@ function makeHass(
 describe("findTankstellenEntities — auto-discovery", () => {
   it("finds an unavailable sensor through the entity registry", () => {
     const hass = makeHass(
-      { "sensor.wieselburg_diesel": unavailable },
-      { "sensor.wieselburg_diesel": { platform: "tankstellen_austria" } },
+      { "sensor.salzburg_diesel": unavailable },
+      { "sensor.salzburg_diesel": { platform: "tankstellen_austria" } },
     );
-    expect(findTankstellenEntities(hass)).toEqual(["sensor.wieselburg_diesel"]);
+    expect(findTankstellenEntities(hass)).toEqual(["sensor.salzburg_diesel"]);
   });
 
   it("falls back to the attributes when the frontend has no registry", () => {
     const hass = makeHass({ "sensor.home_super_95": available });
     expect(findTankstellenEntities(hass)).toEqual(["sensor.home_super_95"]);
+  });
+
+  it("leaves out the next cheap window, which is a timestamp and not a price", () => {
+    const hass = makeHass(
+      { "sensor.home_diesel": available, "sensor.home_diesel_next_cheap_window": unavailable },
+      {
+        "sensor.home_diesel": { platform: "tankstellen_austria", translation_key: "fuel_die" },
+        "sensor.home_diesel_next_cheap_window": {
+          platform: "tankstellen_austria",
+          translation_key: "next_cheap_window",
+        },
+      },
+    );
+    expect(findTankstellenEntities(hass)).toEqual(["sensor.home_diesel"]);
   });
 
   it("ignores other integrations' sensors", () => {

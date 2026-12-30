@@ -13,6 +13,11 @@ export function formatPriceShort(price: number | null | undefined): string {
   return Number(price).toFixed(3).replace(".", ",");
 }
 
+// Format an amount of cents with one decimal, e.g. "2,7".
+export function formatCents(cents: number): string {
+  return cents.toFixed(1).replace(".", ",");
+}
+
 // Format an as-the-crow-flies distance (Luftlinie). Metres under 1 km render
 // as a rounded integer ("850 m"); 1 km and above switch to one decimal with a
 // German decimal comma to match formatPrice ("12,3 km"). Returns "" for

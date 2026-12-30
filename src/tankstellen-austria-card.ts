@@ -30,6 +30,7 @@ import type {
 } from "./types";
 import {
   CARD_VERSION,
+  DOMAIN,
   DYNAMIC_MANUAL_COOLDOWN_MS,
   POST_REFRESH_CHECK_MS,
   HISTORY_REFRESH_MS,
@@ -37,10 +38,10 @@ import {
 import { brandTile } from "./utils/brand";
 import { estimateCardHeight } from "./utils/card-size";
 import { fromGrouped, normaliseConfig, toGrouped } from "./utils/config";
-import { findTankstellenEntities, fuelTypeOf } from "./utils/entities";
+import { findTankstellenEntities, fuelTypeOf, isPriceSensor } from "./utils/entities";
 import { hasPaymentMethods, matchesPaymentFilter, matchingPaymentMethods } from "./utils/payment";
 import { isClosingSoon } from "./utils/station";
-import { formatDistance, formatPrice, formatPriceShort, mapsUrl } from "./utils/price";
+import { formatCents, formatDistance, formatPrice, formatPriceShort, mapsUrl } from "./utils/price";
 import { API_STATUS_RECHECK_MS, fetchApiMaintenance } from "./utils/api-status";
 import {
   getFuelName,
@@ -62,7 +63,7 @@ import {
   type HourlyEnvelope,
 } from "./analytics/best-refuel";
 import { cardStyles } from "./styles";
-import { checkCardVersionWS, renderVersionBanner, reloadAfterCacheWipe } from "./shared-render";
+import { versionBanner } from "./version-banner";
 import {
   detectNavPlatform,
   E_CONTROL_HOMEPAGE,
@@ -110,8 +111,7 @@ interface WindowWithCustomCards extends Window {
   preview: true,
   documentationURL: "https://github.com/rolandzeiner/tankstellen-austria",
   getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-    if (!entityId.startsWith("sensor.")) return null;
-    if (hass?.entities?.[entityId]?.platform !== "tankstellen_austria") return null;
+    if (!isPriceSensor(hass, entityId)) return null;
     return {
       config: {
         type: "custom:tankstellen-austria-card",
@@ -146,18 +146,16 @@ export class TankstellenAustriaCard extends LitElement {
   @property({ reflect: true }) public layout?: string;
 
   // Set by HA to true while the card is the live preview in the edit-card
-  // dialog. The version banner stays out of it: its Reload button would
-  // reload the page and throw away the edit in progress.
+  // dialog. The version banner reads it and stays out: its Reload button
+  // would reload the page and throw away the edit in progress.
   @property({ type: Boolean }) public preview = false;
 
   @state() private _config!: TankstellenAustriaCardConfig;
   @state() private _activeTab = 0;
   @state() private _expandedStations: Set<string> = new Set();
   @state() private _history: Record<string, HistoryPoint[]> = {};
-  @state() private _versionMismatch: string | null = null;
   @state() private _lastManualRefresh = 0;
   @state() private _noNewData = false;
-  @state() private _historyError = false;
   // E-Control maintenance, as reported by the backend. Only polled while an
   // entity the card shows is unavailable — see _syncApiStatus.
   @state() private _apiMaintenance = false;
@@ -170,11 +168,12 @@ export class TankstellenAustriaCard extends LitElement {
   private _initDone = false;
   private _historyInterval: number | undefined;
   private _cooldownInterval: number | undefined;
-  // Manual-refresh post-fetch check (3s after the update_entity calls) and
-  // the reduce-motion cooldown wake-up are one-shot setTimeouts. Stored on
-  // the instance so disconnectedCallback can cancel them — otherwise a
-  // dashboard edit-mode flip leaves a pending callback that fires against
-  // a detached element and writes to a now-unobserved reactive prop.
+  // The manual-refresh post-fetch check (POST_REFRESH_CHECK_MS after the
+  // update_entity calls) and the reduce-motion cooldown wake-up are one-shot
+  // setTimeouts. Stored on the instance so disconnectedCallback can cancel
+  // them — otherwise a dashboard edit-mode flip leaves a pending callback
+  // that fires against a detached element and writes to a now-unobserved
+  // reactive prop.
   private _postRefreshTimeout: number | undefined;
   private _cooldownTimeout: number | undefined;
   // The 28-day analytics behind the chart, computed once per history
@@ -260,10 +259,10 @@ export class TankstellenAustriaCard extends LitElement {
 
   // Render gate. Lit re-renders on every `hass` assignment, and HA assigns a
   // new `hass` for every state change anywhere in the install. Re-render
-  // only on: config change, UI state change, history arrival, a history or
-  // maintenance notice changing, version-mismatch discovery, cooldown tick,
-  // a layout or preview change from HA, a profile switch (language, theme,
-  // locale), or a new state object for an entity this card tracks.
+  // only on: config change, UI state change, history arrival, the
+  // maintenance notice changing, cooldown tick, a layout or preview change
+  // from HA, a profile switch (language, theme, locale), or a new state
+  // object for an entity this card tracks.
   protected override shouldUpdate(changed: PropertyValues): boolean {
     if (!this._config) return false;
     if (
@@ -271,9 +270,7 @@ export class TankstellenAustriaCard extends LitElement {
       changed.has("_activeTab") ||
       changed.has("_expandedStations") ||
       changed.has("_history") ||
-      changed.has("_historyError") ||
       changed.has("_apiMaintenance") ||
-      changed.has("_versionMismatch") ||
       changed.has("_lastManualRefresh") ||
       changed.has("_noNewData") ||
       changed.has("_cooldownTick")
@@ -283,7 +280,7 @@ export class TankstellenAustriaCard extends LitElement {
     // Lit writes reflected attributes in update(), so returning false in the
     // cycle that changes layout leaves the attribute stale until some later
     // change gets through, and the grid-cell rules in styles.ts don't match
-    // until then. preview hides the version banner.
+    // until then. preview reaches the version banner.
     if (changed.has("layout") || changed.has("preview")) return true;
     const prev = changed.get("hass") as HomeAssistant | undefined;
     if (!prev) return true;
@@ -436,7 +433,7 @@ export class TankstellenAustriaCard extends LitElement {
 
   protected override updated(_changed: PropertyValues): void {
     // One-shot bootstrap on first hass arrival. Only while connected: a
-    // history or version answer that lands after removal still updates the
+    // history answer that lands after removal still updates the
     // detached card, and without the check that update would start an
     // interval nothing ever clears.
     if (!this._initDone && this.isConnected && this.hass && this._config) {
@@ -445,33 +442,16 @@ export class TankstellenAustriaCard extends LitElement {
       this._historyInterval = window.setInterval(() => {
         void this._fetchAllHistory();
       }, HISTORY_REFRESH_MS);
-      void this._checkCardVersion();
     }
   }
 
   private async _fetchAllHistory(): Promise<void> {
-    try {
-      const entities = this._resolveEntities();
-      await Promise.all(
-        entities.map(async (e) => {
-          const points = await fetchHistory(this.hass, e.entity_id);
-          this._history = { ...this._history, [e.entity_id]: points };
-        }),
-      );
-      this._historyError = false;
-    } catch (err) {
-      console.warn("[Tankstellen Austria] history refresh failed", err);
-      this._historyError = true;
-    }
-  }
-
-  private async _checkCardVersion(): Promise<void> {
-    const mismatch = await checkCardVersionWS(
-      this.hass,
-      "tankstellen_austria/card_version",
-      CARD_VERSION,
+    await Promise.all(
+      this._resolveEntities().map(async (e) => {
+        const points = await fetchHistory(this.hass, e.entity_id);
+        this._history = { ...this._history, [e.entity_id]: points };
+      }),
     );
-    if (mismatch) this._versionMismatch = mismatch;
   }
 
   // --- Render ---
@@ -490,12 +470,17 @@ export class TankstellenAustriaCard extends LitElement {
 
     const entities = this._resolveEntities();
     const activeTab = this._activeTab >= entities.length ? 0 : this._activeTab;
+    const missing = this._renderMissingEntities();
 
     if (!entities.length) {
       return html`
         <ha-card>
-          ${this._renderVersionBanner()}
-          <div class="empty">${this._t("no_data")}</div>
+          ${this._versionBanner()}
+          ${
+            missing.length > 0
+              ? html`<div class="body">${missing}</div>`
+              : html`<div class="empty">${this._t("no_data")}</div>`
+          }
           ${this._renderFooter(undefined)}
         </ha-card>
       `;
@@ -507,6 +492,7 @@ export class TankstellenAustriaCard extends LitElement {
 
     return html`
       <ha-card>
+        ${this._versionBanner()}
         ${this._renderTabs(entities, activeTab)}
         <div
           class="body"
@@ -514,18 +500,11 @@ export class TankstellenAustriaCard extends LitElement {
           role=${entities.length > 1 ? "tabpanel" : nothing}
           aria-labelledby=${entities.length > 1 ? `tsa-tab-${activeTab}` : nothing}
         >
-          ${this._renderVersionBanner()}
+          ${missing}
           ${
             this._apiMaintenance && active.state === "unavailable"
               ? html`<ha-alert alert-type="info" role="status">
                 ${this._t("api_maintenance")}
-              </ha-alert>`
-              : nothing
-          }
-          ${
-            this._historyError
-              ? html`<ha-alert alert-type="warning" role="alert">
-                ${this._t("history_fetch_error")}
               </ha-alert>`
               : nothing
           }
@@ -537,6 +516,18 @@ export class TankstellenAustriaCard extends LitElement {
         ${this._renderFooter(attribution)}
       </ha-card>
     `;
+  }
+
+  // Sensors the config names that Home Assistant doesn't have (removed,
+  // renamed, a typo), in the wording HA's own cards use for it.
+  private _renderMissingEntities(): TemplateResult[] {
+    return (this._config.entities ?? [])
+      .filter((entity) => !this.hass.states[entity])
+      .map(
+        (entity) => html`<ha-alert alert-type="warning"
+          >${translate("common.entity_unavailable", this._ctx(), { entity })}</ha-alert
+        >`,
+      );
   }
 
   // E-Control attribution + brand-link footer. Mirrors the Ladestellen
@@ -573,29 +564,16 @@ export class TankstellenAustriaCard extends LitElement {
     `;
   }
 
-  private _renderVersionBanner(): TemplateResult | typeof nothing {
-    if (this.preview) return nothing;
-    // If the user already clicked reload in this session and the version
-    // we just saw from the backend is still ahead of CARD_VERSION, the
-    // reload didn't pick up the new bundle (likely a stuck SW/CDN cache).
-    // Switch the banner to a stuck-state message so the user isn't
-    // trapped in a reload → banner → reload loop.
-    const stuck =
-      this._versionMismatch !== null &&
-      typeof sessionStorage !== "undefined" &&
-      sessionStorage.getItem(`tsa-reload-attempted-${this._versionMismatch}`) === "1";
-    return renderVersionBanner({
-      mismatchVersion: this._versionMismatch,
-      stuck,
-      t: (key, repl) => this._t(key, repl),
-      onReload: this._onVersionReload,
-      onDismiss: this._onDismissVersionBanner,
+  // The portfolio's version banner (src/version-banner.ts), first in every
+  // ha-card but the loading state.
+  private _versionBanner(): TemplateResult | typeof nothing {
+    return versionBanner(this.hass, {
+      domain: DOMAIN,
+      version: CARD_VERSION,
+      name: "Tankstellen Austria",
+      preview: this.preview,
     });
   }
-
-  private _onDismissVersionBanner = (): void => {
-    this._versionMismatch = null;
-  };
 
   private _renderTabs(
     entities: TankstellenEntity[],
@@ -873,7 +851,7 @@ export class TankstellenAustriaCard extends LitElement {
         row(
           "mdi:information-outline",
           this._t("no_pattern_hint", {
-            range: (analysis.facts?.daily_range_cents ?? 0).toFixed(1),
+            range: formatCents(analysis.facts?.daily_range_cents ?? 0),
           }),
         ),
       );
@@ -910,7 +888,7 @@ export class TankstellenAustriaCard extends LitElement {
     const parts: string[] = [
       `${this._t("confidence_title")}: ${levelLabel}`,
       `${this._t("confidence_span")}: ${c.span_days} ${this._t("confidence_days")}`,
-      `${this._t("confidence_gap")}: ${c.gap_cents.toFixed(1)} ${this._t("confidence_cents")}`,
+      `${this._t("confidence_gap")}: ${formatCents(c.gap_cents)} ${this._t("confidence_cents")}`,
       `${this._t("confidence_consistency")}: ${c.consistency_pct}%`,
     ];
     if (analysis.alt_hour != null) parts.push(this._t("confidence_tied_hint"));
@@ -938,7 +916,7 @@ export class TankstellenAustriaCard extends LitElement {
       const vars = {
         n: String(facts.noon_rise_days),
         d: String(facts.noon_days),
-        c: facts.noon_rise_cents.toFixed(1),
+        c: formatCents(facts.noon_rise_cents),
       };
       if (facts.noon_rise_days === 0) {
         rows.push(fact("mdi:trending-neutral", this._t("noon_none", vars)));
@@ -1428,20 +1406,6 @@ export class TankstellenAustriaCard extends LitElement {
         this._cooldownTick = (this._cooldownTick + 1) % 1_000_000;
       }, 1000);
     }
-  };
-
-  private _onVersionReload = async (): Promise<void> => {
-    // Flag this target version as "user tried reload" before the page
-    // unloads, so on re-render the banner flips to the stuck-state
-    // variant instead of a second reload button.
-    if (this._versionMismatch) {
-      try {
-        sessionStorage.setItem(`tsa-reload-attempted-${this._versionMismatch}`, "1");
-      } catch {
-        // sessionStorage can be disabled in private browsing — fall through.
-      }
-    }
-    await reloadAfterCacheWipe();
   };
 
   static override styles: CSSResultGroup = cardStyles;

@@ -13,22 +13,24 @@
 import type { BestRefuelResult, HourlyEnvelope } from "./analytics/best-refuel";
 import type { HistoryPoint } from "./history";
 import { monotoneRibbonPath, type Point } from "./utils/math";
+import { formatCents } from "./utils/price";
 import { DAY_MS, HOUR_MS, zonedClock, type ZonedClock } from "./utils/tz";
 
-export interface MedianDelta {
+interface MedianDelta {
   key: "median_delta_below" | "median_delta_above" | "median_delta_equal";
-  cents: string; // already formatted as "1.2" etc.
+  cents: string; // already formatted as "1,2" etc.
   cls: "median-delta-good" | "median-delta-bad" | "median-delta-neutral";
 }
 
-export interface SparklineInput {
+interface SparklineInput {
   points: HistoryPoint[]; // all history for the entity; the last 7 days are drawn
   showMedianLine: boolean;
   showHourEnvelope: boolean;
   showNoonMarkers: boolean;
   hourEnvelope?: HourlyEnvelope | null;
-  // Best-refuel analysis output. When confident, the most recent past
-  // occurrence of its window is drawn as a band.
+  // Best-refuel analysis output. When it names a window (`hour` set), the
+  // most recent past occurrence of that window, and of the `alt_hour` window
+  // if there is one, is drawn as a band, whatever the confidence.
   analysis?: BestRefuelResult | null;
   // IANA zone the noon markers, the band and the envelope's hours use.
   timeZone: string;
@@ -102,7 +104,7 @@ function median(values: number[]): number {
 
 function medianDelta(current: number, med: number): MedianDelta {
   const deltaCents = (current - med) * 100;
-  const cents = Math.abs(deltaCents).toFixed(1);
+  const cents = formatCents(Math.abs(deltaCents));
   if (deltaCents <= -0.05) return { key: "median_delta_below", cents, cls: "median-delta-good" };
   if (deltaCents >= 0.05) return { key: "median_delta_above", cents, cls: "median-delta-bad" };
   return { key: "median_delta_equal", cents, cls: "median-delta-neutral" };
@@ -134,8 +136,8 @@ function lastOccurrence(
   const at = clock.parts(now);
   const day = at.hour < hour ? clock.shiftDays(now, 1) : now;
   const startMs = clock.atHour(day, hour);
-  // hour_end is the exclusive end of the window (0-23). Defaults to a
-  // single-hour window when older results without hour_end show up.
+  // hour_end is the exclusive end of the window (0-23). It is optional in
+  // the type; without it the window is one hour.
   const end = hourEnd ?? (hour + 1) % 24;
   const spanHours = (end - hour + 24) % 24 || 1;
   return { startMs, endMs: startMs + spanHours * HOUR_MS };

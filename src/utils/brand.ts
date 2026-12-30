@@ -15,7 +15,7 @@
 // its own initials on the neutral default tile, so it never passes for a
 // brand.
 
-export interface BrandTile {
+interface BrandTile {
   initials: string;
   // Absent for an unknown station, which gets the neutral default tile.
   bg?: string;

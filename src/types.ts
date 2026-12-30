@@ -1,5 +1,5 @@
 // Local mirror of the HA / Lovelace types this card actually uses.
-// Replaces the `custom-card-helpers` dependency — the package is
+// Kept local instead of depending on `custom-card-helpers`: the package is
 // effectively unmaintained and bundled HA-internal types drift faster
 // than its release cadence. We only depend on a handful of fields, so
 // pinning a local shape is cheaper than a transitive npm dep.
@@ -9,7 +9,7 @@
  *  (`stations`, `fuel_type`, `attribution`, `dynamic_mode`, …). HA
  *  always populates `last_updated`, so it stays non-optional here to
  *  satisfy the card's `_resolveEntities` mapper without an extra guard. */
-export interface HassEntity {
+interface HassEntity {
   state: string;
   attributes: Record<string, unknown> & TankstellenEntityAttributes;
   last_changed?: string;
@@ -31,8 +31,9 @@ export interface RegistryEntity {
  *  the profile's language code, `locale` its time and number formats;
  *  `localize` is HA's own UI translation
  *  lookup (the editor reuses it for built-in field names so we don't
- *  carry duplicates); `callWS` powers both the card-version probe and
- *  the history fetch; `callService` powers the manual-refresh button;
+ *  carry duplicates); `callWS` powers the card-version probe, the
+ *  history and statistics fetch and the maintenance probe
+ *  (`utils/api-status.ts`); `callService` powers the manual-refresh button;
  *  `themes.darkMode` picks the adaptive footer logo's colour.
  *  `callWS` and `callService` are non-optional — the card requires
  *  both at runtime (history view + manual refresh would silently fail
@@ -62,7 +63,7 @@ export interface HomeAssistant {
 }
 
 /** Marker every card config extends. */
-export interface LovelaceCardConfig {
+interface LovelaceCardConfig {
   type: string;
   [key: string]: unknown;
 }
@@ -82,8 +83,8 @@ export function fireEvent(node: HTMLElement, type: string, detail: unknown): voi
   node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
 }
 
-// Register your editor element with the global HTMLElementTagNameMap so
-// TypeScript autocompletes it in templates.
+// Register the editor's tag so `document.createElement` returns a
+// LovelaceCardEditor.
 declare global {
   interface HTMLElementTagNameMap {
     "tankstellen-austria-card-editor": LovelaceCardEditor;
@@ -147,10 +148,9 @@ export interface TankstellenAustriaCardConfig extends LovelaceCardConfig {
   show_car_consumption?: boolean;
   cars?: CarConfig[];
 
-  // Hide the hero metric block (cheapest + "/ avg" + UPPERCASE label)
-  // from the header strip. Defaults to false: the hero is visible.
-  // Useful when stations list is the focus and the prices below are
-  // sufficient.
+  // Hide the header's price line (the cheapest price and its
+  // "cheapest · avg." caption). Defaults to false. Dynamic mode never
+  // shows it. Useful when the station list is the focus.
   hide_header_price?: boolean;
 
   // Brand-coloured E-Control logo by default. When true, the logo
@@ -158,9 +158,10 @@ export interface TankstellenAustriaCardConfig extends LovelaceCardConfig {
   // white on dark themes) — same vocabulary as the Ladestellen card.
   logo_adapt_to_theme?: boolean;
 
-  // Hide the card header (icon-tile + station name + subtitle +
-  // refresh / icon-action cluster). Defaults to false: the header
-  // is visible by default. Useful for stripped-down dashboards.
+  // Hide the header's icon tile and title (the fuel name, plus the
+  // tracker subtitle in dynamic mode). The price stays unless
+  // hide_header_price is set, and so do the dynamic-mode refresh button
+  // and chips. Defaults to false.
   hide_header?: boolean;
 
   // Hide the attribution footer (logo + "Datenquelle: E-Control"
@@ -175,10 +176,12 @@ export interface TankstellenAustriaCardConfig extends LovelaceCardConfig {
 // still runs on the flat `TankstellenAustriaCardConfig` above:
 // `utils/config.ts` moves the flat keys of a v1 config into these groups
 // (`toGrouped`) and reads the groups back into flat keys (`fromGrouped`).
-// Absent keys stay absent both ways, so every default lives in one place,
-// the card's render code.
+// Absent keys stay absent both ways, so the conversion adds no defaults:
+// the card's render code holds them, and OPTION_DEFAULTS in
+// `utils/config.ts` mirrors them for the editor (card-smoke.test.ts keeps
+// the two equal).
 
-export interface StationsOptions {
+interface StationsOptions {
   count?: number; // 0..5
   sort?: "price" | "distance";
   index?: boolean;
@@ -198,12 +201,12 @@ export interface StationsOptions {
   payment_mode?: "filter" | "highlight";
 }
 
-export interface HeaderOptions {
+interface HeaderOptions {
   show?: boolean;
   price?: boolean;
 }
 
-export interface ChartOptions {
+interface ChartOptions {
   show?: boolean;
   best_refuel?: boolean;
   median_line?: boolean;
@@ -212,14 +215,14 @@ export interface ChartOptions {
   min_max?: boolean;
 }
 
-export interface CarsOptions {
+interface CarsOptions {
   show?: boolean;
   fill_up?: boolean;
   consumption?: boolean;
   items?: CarConfig[];
 }
 
-export interface FooterOptions {
+interface FooterOptions {
   show?: boolean;
   adaptive_logo?: boolean;
 }
@@ -272,7 +275,7 @@ export interface Station {
   payment_methods?: PaymentMethods;
 }
 
-export interface TankstellenEntityAttributes {
+interface TankstellenEntityAttributes {
   friendly_name?: string;
   fuel_type?: string;
   fuel_type_name?: string;
@@ -281,7 +284,8 @@ export interface TankstellenEntityAttributes {
   dynamic_mode?: boolean;
   // User-chosen friendly_name of the bound device_tracker (NOT its
   // entity_id — the integration scrubs the entity_id for privacy).
-  // Used for the dynamic-mode tab subtitle and header chip.
+  // Shown after the fuel name in the tab label and as the header title's
+  // subtitle in dynamic mode.
   dynamic_tracker_label?: string;
   attribution?: string;
 }
@@ -298,11 +302,11 @@ export interface TankstellenEntity {
 // ---------------------------------------------------------------------------
 //
 // These mirror the HA core editor types so the form editor stays
-// strictly typed. The editor's expandables are not flattened: ha-form
-// then keeps each one's values under `data[name]`, which is exactly the
-// grouped YAML shape (`stations`, `chart`, ...).
+// strictly typed. The editor gives each YAML group (`stations`, `chart`,
+// ...) its own ha-form in a hand-placed ha-expansion-panel, so a form's
+// `data` is the group object itself.
 
-export interface DeviceSelectorFilter {
+interface DeviceSelectorFilter {
   integration?: string;
   manufacturer?: string;
   model?: string;
@@ -313,7 +317,7 @@ export interface DeviceSelectorFilter {
 // is ORed. Matching is exact, case-sensitive string equality. `device` needs
 // HA 2026.8+ — older frontends ignore the key, so the picker simply narrows
 // less rather than erroring, which is safe under this repo's HA floor.
-export interface EntitySelectorFilter {
+interface EntitySelectorFilter {
   integration?: string;
   domain?: string | string[];
   device_class?: string | string[];
@@ -325,7 +329,7 @@ export interface EntitySelectorFilter {
 // Filters belong under `filter`. The flat `domain` / `integration` /
 // `device_class` keys are deprecated upstream (LegacyEntitySelector) and are
 // dropped without warning when a `filter` key is present, so never mix them.
-export interface EntitySelectorConfig {
+interface EntitySelectorConfig {
   filter?: EntitySelectorFilter | ReadonlyArray<EntitySelectorFilter>;
   multiple?: boolean;
   reorder?: boolean;
@@ -333,7 +337,7 @@ export interface EntitySelectorConfig {
   exclude_entities?: string[];
 }
 
-export type HASelector =
+type HASelector =
   | { entity: EntitySelectorConfig }
   | { boolean: Record<string, never> }
   | { text: { type?: "text" | "password" | "url" | "email"; multiline?: boolean } }
@@ -356,25 +360,25 @@ export type HASelector =
     }
   | { icon: { placeholder?: string } };
 
-export interface HaFormBaseSchema {
+interface HaFormBaseSchema {
   name: string;
   required?: boolean;
   // Shown while the key is unset; for a toggle, the state it draws.
   default?: unknown;
 }
 
-export interface HaFormSelectorSchema extends HaFormBaseSchema {
+interface HaFormSelectorSchema extends HaFormBaseSchema {
   selector: HASelector;
 }
 
-export interface HaFormExpandableSchema {
+interface HaFormExpandableSchema {
   type: "expandable";
   name: string;
   title?: string;
   /** MDI icon drawn before the title. */
   icon?: string;
   /** When true, ha-form keeps the inner schema's values flat in `data`
-   *  instead of under `data[name]`. The editor leaves it off. */
+   *  instead of under `data[name]`. The editor builds no expandables. */
   flatten?: boolean;
   schema: ReadonlyArray<HaFormSchema>;
 }
@@ -386,8 +390,9 @@ interface HaFormPath {
   path?: string[];
 }
 
-// `<ha-form>` element shape — mirror the props the editor sets so
-// `vp check` validates the template at compile time.
+// `<ha-form>` element shape, for typed DOM lookups. Lit bindings are
+// `unknown` to TypeScript, so the editor's schemas are checked only through
+// its `HaFormSchema[]` return types.
 interface HaFormElement extends HTMLElement {
   hass?: HomeAssistant;
   data?: Record<string, unknown>;

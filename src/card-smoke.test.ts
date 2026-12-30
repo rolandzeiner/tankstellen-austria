@@ -3,7 +3,7 @@
  *
  * Component-level smoke coverage for the card and its editor.
  *
- * Two jobs, neither of which a green build proves on its own:
+ * Three jobs, none of which a green build proves on its own:
  *
  * 1. **The decorator check.** The build and this suite both read
  *    `experimentalDecorators` / `useDefineForClassFields` out of
@@ -180,18 +180,16 @@ describe("tankstellen-austria-card", () => {
     expect(ctor.getPropertyOptions("layout").reflect).toBe(true);
   });
 
-  it("shows the version banner on the dashboard but not in the edit-dialog preview", async () => {
+  it("puts the version banner first in the card, and leaves it out of the edit-dialog preview", async () => {
     const el = await mount<Card>("tankstellen-austria-card", (e) => {
       e.setConfig({ type: "x" });
       e.hass = hass();
     });
-    const banner = () => el.shadowRoot?.querySelector(".version-notice");
-    (el as unknown as { _versionMismatch: string | null })._versionMismatch = "9.9.9";
-    await el.updateComplete;
-    expect(banner()).not.toBeNull();
+    const card = () => el.shadowRoot?.querySelector("ha-card");
+    expect(card()?.firstElementChild?.localName).toMatch(/^rz-version-banner-r\d+$/);
     (el as unknown as { preview: boolean }).preview = true;
     await el.updateComplete;
-    expect(banner()).toBeNull();
+    expect(card()?.firstElementChild?.localName).not.toMatch(/^rz-version-banner/);
   });
 
   it("shows the loading state before hass arrives", async () => {
@@ -225,12 +223,43 @@ describe("tankstellen-austria-card", () => {
     expect(t.indexOf("Teststation Süd")).toBeLessThan(t.indexOf("Teststation Nord"));
   });
 
-  it("shows the no-data state when no sensor is found", async () => {
+  it("shows the no-data state when there is no sensor to discover", async () => {
     const el = await mount<Card>("tankstellen-austria-card", (e) => {
-      e.setConfig({ type: "x", entities: ["sensor.missing"] });
-      e.hass = hass();
+      e.setConfig({ type: "x" });
+      e.hass = hass({ states: {} });
     });
     expect(el.shadowRoot?.querySelector(".empty:not([role])")).not.toBeNull();
+    expect(el.shadowRoot?.querySelector("ha-alert")).toBeNull();
+  });
+
+  it("names each configured sensor that is gone, beside the ones that are there", async () => {
+    const alerts = (el: Card): (string | undefined)[] =>
+      [...el.shadowRoot!.querySelectorAll('ha-alert[alert-type="warning"]')].map((a) =>
+        a.textContent?.trim(),
+      );
+    const mountWith = (entities: string[], language = "en"): Promise<Card> =>
+      mount<Card>("tankstellen-austria-card", (e) => {
+        e.setConfig({ type: "x", entities });
+        e.hass = hass({ language });
+      });
+
+    const none = await mountWith(["sensor.gone", "sensor.also_gone"]);
+    expect(alerts(none)).toEqual([
+      "Entity not available: sensor.gone",
+      "Entity not available: sensor.also_gone",
+    ]);
+    expect(text(none)).not.toContain("No data available");
+
+    const some = await mountWith(["sensor.tankstellen_diesel", "sensor.gone"], "de");
+    expect(alerts(some)).toEqual(["Entität nicht verfügbar: sensor.gone"]);
+    expect(some.shadowRoot!.querySelectorAll(".st")).toHaveLength(STATIONS.length);
+
+    // It goes once the sensor is back.
+    const back = hass({ language: "de" });
+    back.states["sensor.gone"] = back.states["sensor.tankstellen_diesel"]!;
+    some.hass = back;
+    await some.updateComplete;
+    expect(alerts(some)).toEqual([]);
   });
 
   it("re-renders for a tracked sensor and ignores unrelated state changes", async () => {
@@ -800,5 +829,36 @@ describe("live price changes", () => {
     const after = await chartPoints(el);
     expect(after).toHaveLength(49);
     expect(after[48]).toEqual({ time: now + 3000, value: 1.599 });
+  });
+});
+
+describe("card picker suggestion", () => {
+  type Suggest = (h: HomeAssistant, entityId: string) => { config: Record<string, unknown> } | null;
+
+  const suggest = (entityId: string, platform: string, translation_key: string) => {
+    const { customCards } = window as unknown as {
+      customCards: Array<{ type: string; getEntitySuggestion: Suggest }>;
+    };
+    const entry = customCards.find((c) => c.type === "tankstellen-austria-card")!;
+    return entry.getEntitySuggestion(
+      hass({ entities: { [entityId]: { platform, translation_key } } }),
+      entityId,
+    );
+  };
+
+  it("offers the card for this integration's price sensors", () => {
+    expect(suggest("sensor.home_diesel", "tankstellen_austria", "fuel_die")).toEqual({
+      config: { type: "custom:tankstellen-austria-card", entities: ["sensor.home_diesel"] },
+    });
+  });
+
+  it("stays out of the way for anything else", () => {
+    expect(suggest("sensor.other", "template", "fuel_die")).toBeNull();
+    expect(
+      suggest("sensor.home_next_cheap_window", "tankstellen_austria", "next_cheap_window"),
+    ).toBeNull();
+    expect(
+      suggest("binary_sensor.home_cheap_window", "tankstellen_austria", "cheap_window"),
+    ).toBeNull();
   });
 });

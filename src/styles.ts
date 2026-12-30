@@ -70,6 +70,9 @@ export const cardStyles = css`
     display: block;
     margin: var(--ha-space-3, 12px) var(--tankst-pad) 0;
   }
+  ha-alert:last-child {
+    margin-block-end: var(--ha-space-3, 12px);
+  }
   .empty {
     padding: 24px var(--tankst-pad);
     text-align: center;
@@ -83,32 +86,6 @@ export const cardStyles = css`
   .empty-detail {
     margin-block-start: var(--ha-space-1, 4px);
     font-size: 0.875em;
-  }
-
-  /* ── Version-mismatch banner ────────────────────────────────────── */
-  .version-notice {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: var(--tankst-warning);
-    color: #fff;
-    padding: 10px 14px;
-    font-size: var(--ha-font-size-s, 0.857rem);
-    font-weight: var(--ha-font-weight-medium, 500);
-  }
-  .version-reload-btn {
-    flex-shrink: 0;
-    background: #fff;
-    color: var(--tankst-warning);
-    border: none;
-    border-radius: var(--ha-border-radius-pill, 999px);
-    padding: 6px 14px;
-    font-weight: 600;
-    font-size: var(--ha-font-size-s, 0.857rem);
-    cursor: pointer;
-    min-height: 32px;
-    font-family: inherit;
   }
 
   /* ── Tabs ───────────────────────────────────────────────────────── */

@@ -57,8 +57,7 @@ function buildHistory(
 // Pattern: cheap from 00:00 until 12:HH, expensive from 12:HH until 23:00,
 // cheap from 23:00 onwards. The minute offset of the hike is configurable.
 function noonHikePattern(hikeMinute: number) {
-  return (dayStart: number): Array<{ offsetMs: number; price: number }> => {
-    void dayStart; // anchor only — offsets are within-day
+  return (): Array<{ offsetMs: number; price: number }> => {
     return [
       { offsetMs: 0, price: CHEAP },
       { offsetMs: 12 * HOUR_MS + hikeMinute * 60_000, price: EXPENSIVE },

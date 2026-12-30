@@ -13,7 +13,7 @@ export function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-export interface ZonedParts {
+interface ZonedParts {
   year: number;
   month: number; // 1-12
   day: number; // 1-31

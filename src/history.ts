@@ -23,7 +23,7 @@ interface RawStatisticsRow {
   mean?: number | null;
 }
 
-export interface HistoryFetchOptions {
+interface HistoryFetchOptions {
   // Default: 28 days, or 84 when the sensor records long-term statistics
   // (their hourly means outlive the recorder's purge). The analysis reads
   // the last 28 for the window and all of it for the weekday test.
@@ -33,9 +33,11 @@ export interface HistoryFetchOptions {
 const HISTORY_DAYS = 28;
 const STATISTICS_DAYS = 84;
 
-// In-memory cache shared across all card instances on the page. Keyed by
-// entity_id — refresh interval is 30 min so a second card for the same
-// entity reuses the cached fetch instead of hitting the WS API again.
+// Page-wide cache, keyed by entity_id. It seeds a new card instance's first
+// render, keeps the last good series when a refetch fails, and takes the live
+// points appendCachedPoint adds. It saves no fetches: every instance refetches
+// on mount and every 30 min, and only concurrent fetches for one entity are
+// coalesced (`inflight`).
 const cache = new Map<string, HistoryPoint[]>();
 const inflight = new Map<string, Promise<HistoryPoint[]>>();
 

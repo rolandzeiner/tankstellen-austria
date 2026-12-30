@@ -101,6 +101,30 @@ describe("editor layout", () => {
     expect(form.closest("ha-expansion-panel")).toBeNull();
   });
 
+  it("offers only the price sensors, not the next cheap window", async () => {
+    const { el } = await mount({});
+    const platform = "tankstellen_austria";
+    el.hass = {
+      ...hass(),
+      entities: {
+        "sensor.home_diesel": { platform, translation_key: "fuel_die" },
+        "sensor.home_diesel_next_cheap_window": { platform, translation_key: "next_cheap_window" },
+        "binary_sensor.home_diesel_cheap_window": { platform, translation_key: "cheap_window" },
+        "sensor.outside_temperature": { platform: "other" },
+      },
+    };
+    await el.updateComplete;
+    const [field] = $<Form>(el, 'ha-form[data-form="entities"]')!.schema;
+    expect(field).toMatchObject({
+      selector: {
+        entity: {
+          filter: { domain: "sensor", integration: platform },
+          exclude_entities: ["sensor.home_diesel_next_cheap_window"],
+        },
+      },
+    });
+  });
+
   it("says in each panel's summary what the group is set to", async () => {
     const summary = async (config: Record<string, unknown>) => {
       const { el } = await mount(config);
@@ -155,6 +179,32 @@ describe("editor schema", () => {
     expect(names(await open(el, "header"))).toEqual(["show"]);
     expect(names(await open(el, "cars"))).toEqual(["show"]);
     expect(names(await open(el, "footer"))).toEqual(["show"]);
+  });
+
+  // The card filters whether or not the station details list the methods, so
+  // a filter the editor hid could only be found in the YAML.
+  it("keeps the payment filter in reach with the payment methods hidden", async () => {
+    const { el } = await mount({ stations: { payment_methods: false } });
+    const fields = names(await open(el, "stations"));
+    expect(fields).toContain("payment_filter");
+    expect(fields).not.toContain("payment_mode");
+
+    const { el: filtering } = await mount({
+      stations: { payment_methods: false, payment_filter: ["UTA"] },
+    });
+    expect(names(await open(filtering, "stations"))).toEqual(
+      expect.arrayContaining(["payment_filter", "payment_mode"]),
+    );
+    expect(panel(filtering, "stations").secondary).toContain("Only UTA");
+  });
+
+  it("says highlighted, not only, when the filter hides no station", async () => {
+    const { el } = await mount({
+      stations: { payment_filter: ["UTA", "DKV"], payment_mode: "highlight" },
+    });
+    expect(panel(el, "stations").secondary).toBe(
+      "Up to 5 stations · Cheapest first · Highlights UTA, DKV",
+    );
   });
 
   it("offers the payment methods the sensors report, and the typed ones", async () => {
