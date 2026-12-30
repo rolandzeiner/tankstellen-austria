@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatDistance, mapsUrl } from "./price";
+import { formatCents, formatDistance, mapsUrl } from "./price";
 
 describe("formatDistance — units and boundaries", () => {
   it("renders sub-kilometre values as rounded metres", () => {
@@ -19,6 +19,14 @@ describe("formatDistance — units and boundaries", () => {
     expect(formatDistance(undefined)).toBe("");
     expect(formatDistance(NaN)).toBe("");
     expect(formatDistance(-5)).toBe("");
+  });
+});
+
+describe("formatCents", () => {
+  it("has one decimal and the comma every other number on the card has", () => {
+    expect(formatCents(2.7)).toBe("2,7");
+    expect(formatCents(0)).toBe("0,0");
+    expect(formatCents(12.345)).toBe("12,3");
   });
 });
 

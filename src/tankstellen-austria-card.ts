@@ -41,7 +41,7 @@ import { fromGrouped, normaliseConfig, toGrouped } from "./utils/config";
 import { findTankstellenEntities, fuelTypeOf, isPriceSensor } from "./utils/entities";
 import { hasPaymentMethods, matchesPaymentFilter, matchingPaymentMethods } from "./utils/payment";
 import { isClosingSoon } from "./utils/station";
-import { formatDistance, formatPrice, formatPriceShort, mapsUrl } from "./utils/price";
+import { formatCents, formatDistance, formatPrice, formatPriceShort, mapsUrl } from "./utils/price";
 import { API_STATUS_RECHECK_MS, fetchApiMaintenance } from "./utils/api-status";
 import {
   getFuelName,
@@ -849,7 +849,7 @@ export class TankstellenAustriaCard extends LitElement {
         row(
           "mdi:information-outline",
           this._t("no_pattern_hint", {
-            range: (analysis.facts?.daily_range_cents ?? 0).toFixed(1),
+            range: formatCents(analysis.facts?.daily_range_cents ?? 0),
           }),
         ),
       );
@@ -886,7 +886,7 @@ export class TankstellenAustriaCard extends LitElement {
     const parts: string[] = [
       `${this._t("confidence_title")}: ${levelLabel}`,
       `${this._t("confidence_span")}: ${c.span_days} ${this._t("confidence_days")}`,
-      `${this._t("confidence_gap")}: ${c.gap_cents.toFixed(1)} ${this._t("confidence_cents")}`,
+      `${this._t("confidence_gap")}: ${formatCents(c.gap_cents)} ${this._t("confidence_cents")}`,
       `${this._t("confidence_consistency")}: ${c.consistency_pct}%`,
     ];
     if (analysis.alt_hour != null) parts.push(this._t("confidence_tied_hint"));
@@ -914,7 +914,7 @@ export class TankstellenAustriaCard extends LitElement {
       const vars = {
         n: String(facts.noon_rise_days),
         d: String(facts.noon_days),
-        c: facts.noon_rise_cents.toFixed(1),
+        c: formatCents(facts.noon_rise_cents),
       };
       if (facts.noon_rise_days === 0) {
         rows.push(fact("mdi:trending-neutral", this._t("noon_none", vars)));

@@ -13,11 +13,12 @@
 import type { BestRefuelResult, HourlyEnvelope } from "./analytics/best-refuel";
 import type { HistoryPoint } from "./history";
 import { monotoneRibbonPath, type Point } from "./utils/math";
+import { formatCents } from "./utils/price";
 import { DAY_MS, HOUR_MS, zonedClock, type ZonedClock } from "./utils/tz";
 
 interface MedianDelta {
   key: "median_delta_below" | "median_delta_above" | "median_delta_equal";
-  cents: string; // already formatted as "1.2" etc.
+  cents: string; // already formatted as "1,2" etc.
   cls: "median-delta-good" | "median-delta-bad" | "median-delta-neutral";
 }
 
@@ -103,7 +104,7 @@ function median(values: number[]): number {
 
 function medianDelta(current: number, med: number): MedianDelta {
   const deltaCents = (current - med) * 100;
-  const cents = Math.abs(deltaCents).toFixed(1);
+  const cents = formatCents(Math.abs(deltaCents));
   if (deltaCents <= -0.05) return { key: "median_delta_below", cents, cls: "median-delta-good" };
   if (deltaCents >= 0.05) return { key: "median_delta_above", cents, cls: "median-delta-bad" };
   return { key: "median_delta_equal", cents, cls: "median-delta-neutral" };
