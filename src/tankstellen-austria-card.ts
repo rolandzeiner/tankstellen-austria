@@ -156,7 +156,6 @@ export class TankstellenAustriaCard extends LitElement {
   @state() private _history: Record<string, HistoryPoint[]> = {};
   @state() private _lastManualRefresh = 0;
   @state() private _noNewData = false;
-  @state() private _historyError = false;
   // E-Control maintenance, as reported by the backend. Only polled while an
   // entity the card shows is unavailable — see _syncApiStatus.
   @state() private _apiMaintenance = false;
@@ -260,10 +259,10 @@ export class TankstellenAustriaCard extends LitElement {
 
   // Render gate. Lit re-renders on every `hass` assignment, and HA assigns a
   // new `hass` for every state change anywhere in the install. Re-render
-  // only on: config change, UI state change, history arrival, a history or
-  // maintenance notice changing, cooldown tick,
-  // a layout or preview change from HA, a profile switch (language, theme,
-  // locale), or a new state object for an entity this card tracks.
+  // only on: config change, UI state change, history arrival, the
+  // maintenance notice changing, cooldown tick, a layout or preview change
+  // from HA, a profile switch (language, theme, locale), or a new state
+  // object for an entity this card tracks.
   protected override shouldUpdate(changed: PropertyValues): boolean {
     if (!this._config) return false;
     if (
@@ -271,7 +270,6 @@ export class TankstellenAustriaCard extends LitElement {
       changed.has("_activeTab") ||
       changed.has("_expandedStations") ||
       changed.has("_history") ||
-      changed.has("_historyError") ||
       changed.has("_apiMaintenance") ||
       changed.has("_lastManualRefresh") ||
       changed.has("_noNewData") ||
@@ -448,19 +446,12 @@ export class TankstellenAustriaCard extends LitElement {
   }
 
   private async _fetchAllHistory(): Promise<void> {
-    try {
-      const entities = this._resolveEntities();
-      await Promise.all(
-        entities.map(async (e) => {
-          const points = await fetchHistory(this.hass, e.entity_id);
-          this._history = { ...this._history, [e.entity_id]: points };
-        }),
-      );
-      this._historyError = false;
-    } catch (err) {
-      console.warn("[Tankstellen Austria] history refresh failed", err);
-      this._historyError = true;
-    }
+    await Promise.all(
+      this._resolveEntities().map(async (e) => {
+        const points = await fetchHistory(this.hass, e.entity_id);
+        this._history = { ...this._history, [e.entity_id]: points };
+      }),
+    );
   }
 
   // --- Render ---
@@ -514,13 +505,6 @@ export class TankstellenAustriaCard extends LitElement {
             this._apiMaintenance && active.state === "unavailable"
               ? html`<ha-alert alert-type="info" role="status">
                 ${this._t("api_maintenance")}
-              </ha-alert>`
-              : nothing
-          }
-          ${
-            this._historyError
-              ? html`<ha-alert alert-type="warning" role="alert">
-                ${this._t("history_fetch_error")}
               </ha-alert>`
               : nothing
           }
