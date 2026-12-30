@@ -60,7 +60,7 @@ function mount(hass: FakeHass | undefined, dom: string, preview = false): HTMLEl
 }
 
 function banner(root: HTMLElement): HTMLElement & { updateComplete: Promise<boolean> } {
-  const el = root.querySelector("rz-version-banner-r2");
+  const el = root.querySelector("rz-version-banner-r3");
   if (!el) throw new Error("no banner element");
   return el;
 }
@@ -115,6 +115,22 @@ describe("version banner", () => {
     expect(el.shadowRoot?.querySelector(".banner")?.getAttribute("lang")).toBe("en");
   });
 
+  // HACS has replaced the files and HA hasn't restarted yet: the page already
+  // runs the new card, and a reload can't bring the server up to it.
+  it("keeps quiet while the card is newer than the integration", async () => {
+    const pairs = [
+      ["0.9.9", false],
+      ["0.10.0", false],
+      ["1.0.1", true],
+      ["1.0.10", true],
+      ["10.0.0", true],
+    ] as const;
+    for (const [installed, shown] of pairs) {
+      const el = await settle(mount(fakeHass(installed), domain()));
+      expect(el.hidden, installed).toBe(!shown);
+    }
+  });
+
   it("speaks German for a German profile and follows a language switch", async () => {
     const hass = fakeHass("1.1.0", "de-AT");
     const root = mount(hass, domain());
@@ -147,9 +163,9 @@ describe("version banner", () => {
 
   it("renders nothing in the edit dialog or before hass arrives", () => {
     expect(
-      mount(fakeHass("1.1.0"), domain(), true).querySelector("rz-version-banner-r2"),
+      mount(fakeHass("1.1.0"), domain(), true).querySelector("rz-version-banner-r3"),
     ).toBeNull();
-    expect(mount(undefined, domain()).querySelector("rz-version-banner-r2")).toBeNull();
+    expect(mount(undefined, domain()).querySelector("rz-version-banner-r3")).toBeNull();
   });
 
   it("shows nothing when the integration can't answer", async () => {
@@ -311,6 +327,53 @@ describe("while Home Assistant is starting", () => {
     mount(hass, dom);
     await vi.advanceTimersByTimeAsync(60 * MINUTE);
     expect(asked()).toBe(15);
+  });
+
+  it("keeps asking however many cards mount during the start", async () => {
+    const dom = domain();
+    const server = { version: null as string | null, state: "STARTING" };
+    const { hass, asked } = starting(dom, server);
+    const el = banner(mount(hass, dom));
+    for (let second = 0; second < 20; second += 1) {
+      mount(hass, dom);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    // At once, after 5 seconds and after 10 more.
+    expect(asked()).toBe(3);
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    server.version = "1.1.0";
+    server.state = "RUNNING";
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(el.hidden).toBe(false);
+  });
+
+  it("takes a banner down until the restarted HA answers", async () => {
+    const dom = domain();
+    const server = { version: "1.1.0" as string | null, state: "RUNNING" };
+    const { hass } = starting(dom, server);
+    const el = banner(mount(hass, dom));
+    hass.connection.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el.hidden).toBe(false);
+    server.version = null;
+    hass.connection.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el.hidden).toBe(true);
+    server.version = "1.1.0";
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(el.hidden).toBe(false);
+  });
+
+  it("leaves a retry from before a reconnect without effect", async () => {
+    const dom = domain();
+    const { hass, asked } = starting(dom, { version: null, state: "RUNNING" });
+    mount(hass, dom);
+    await vi.advanceTimersByTimeAsync(4_000);
+    hass.connection.ready();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(asked()).toBe(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(asked()).toBe(3);
   });
 
   it("stops asking when no banner is left on the page", async () => {
