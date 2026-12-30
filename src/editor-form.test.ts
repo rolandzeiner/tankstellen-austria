@@ -157,6 +157,32 @@ describe("editor schema", () => {
     expect(names(await open(el, "footer"))).toEqual(["show"]);
   });
 
+  // The card filters whether or not the station details list the methods, so
+  // a filter the editor hid could only be found in the YAML.
+  it("keeps the payment filter in reach with the payment methods hidden", async () => {
+    const { el } = await mount({ stations: { payment_methods: false } });
+    const fields = names(await open(el, "stations"));
+    expect(fields).toContain("payment_filter");
+    expect(fields).not.toContain("payment_mode");
+
+    const { el: filtering } = await mount({
+      stations: { payment_methods: false, payment_filter: ["UTA"] },
+    });
+    expect(names(await open(filtering, "stations"))).toEqual(
+      expect.arrayContaining(["payment_filter", "payment_mode"]),
+    );
+    expect(panel(filtering, "stations").secondary).toContain("Only UTA");
+  });
+
+  it("says highlighted, not only, when the filter hides no station", async () => {
+    const { el } = await mount({
+      stations: { payment_filter: ["UTA", "DKV"], payment_mode: "highlight" },
+    });
+    expect(panel(el, "stations").secondary).toBe(
+      "Up to 5 stations · Cheapest first · Highlights UTA, DKV",
+    );
+  });
+
   it("offers the payment methods the sensors report, and the typed ones", async () => {
     const states = {
       "sensor.diesel": {

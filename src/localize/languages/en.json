@@ -138,6 +138,7 @@
     "summary_stations": "Up to {count} stations",
     "summary_stations_one": "1 station",
     "summary_filter": "Only {methods}",
+    "summary_highlight": "Highlights {methods}",
     "summary_brand": "Brand",
     "summary_header_price": "With prices",
     "summary_header_title": "Title only",

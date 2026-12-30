@@ -138,6 +138,7 @@
     "summary_stations": "Bis zu {count} Tankstellen",
     "summary_stations_one": "1 Tankstelle",
     "summary_filter": "Nur {methods}",
+    "summary_highlight": "Hervorgehoben: {methods}",
     "summary_brand": "Marke",
     "summary_header_price": "Mit Preisen",
     "summary_header_title": "Nur Titel",

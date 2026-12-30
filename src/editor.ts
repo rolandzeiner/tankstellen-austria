@@ -264,11 +264,11 @@ export class TankstellenAustriaCardEditor extends LitElement implements Lovelace
           this._select("sort", ["price", "distance"]),
           toggle("stations", "opening_hours"),
           toggle("stations", "payment_methods"),
-          ...(on("payment_methods") ? [this._paymentFilterField()] : []),
+          // Not a sub-option of the switch above: the card filters whether or
+          // not the details list the methods.
+          this._paymentFilterField(),
           // What the filter does only matters once a method is picked.
-          ...(on("payment_methods") && filter.length > 0
-            ? [this._select("payment_mode", ["filter", "highlight"])]
-            : []),
+          ...(filter.length > 0 ? [this._select("payment_mode", ["filter", "highlight"])] : []),
         ];
       }
       case "header":
@@ -364,8 +364,12 @@ export class TankstellenAustriaCardEditor extends LitElement implements Lovelace
         );
         parts.push(this._et(`sort_${String(this._opt("stations", "sort"))}`));
         const filter = this._config.stations?.payment_filter ?? [];
-        if (filter.length > 0 && this._opt("stations", "payment_methods") === true) {
-          parts.push(this._et("summary_filter", { methods: filter.join(", ") }));
+        if (filter.length > 0) {
+          const key =
+            this._opt("stations", "payment_mode") === "highlight"
+              ? "summary_highlight"
+              : "summary_filter";
+          parts.push(this._et(key, { methods: filter.join(", ") }));
         } else if (this._opt("stations", "brand") === true) {
           parts.push(this._et("summary_brand"));
         }
