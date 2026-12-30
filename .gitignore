@@ -140,7 +140,11 @@ config/
 # ───────────────────────────────────────────────────────────────────
 # Personal dev tooling — push/sync scripts targeting a dev box, scratch
 # ───────────────────────────────────────────────────────────────────
-scripts/
+# `scripts/*`, not `scripts/`: git can't re-include a file from an ignored
+# folder. The two build files are part of the card's toolchain.
+scripts/*
+!scripts/strip-css-comments.mjs
+!scripts/strip-css-comments.d.mts
 dev-push.sh
 dev/
 test/
