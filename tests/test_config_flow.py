@@ -411,8 +411,8 @@ async def test_reconfigure_after_options_save_wins(
 ) -> None:
     """Options and reconfigure write the same record to different stores.
 
-    Readers merge options over data, so an options save used to outrank
-    every later reconfigure silently. Reconfigure now clears options.
+    Readers merge options over data, so options left in place would outrank
+    a later reconfigure. Reconfigure clears them.
     """
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}

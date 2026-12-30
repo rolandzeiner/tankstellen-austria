@@ -1,10 +1,7 @@
-// Must match CARD_VERSION in custom_components/tankstellen_austria/const.py byte-for-byte.
-// If they drift the WS check sees a mismatch, shows a reload banner, the reload
-// re-serves the same JS, and the banner reappears — infinite loop.
-//
-// Bump both in the same commit. The README badge + manifest.json stay at the
-// clean version; this constant + const.py can carry a `-beta-N` suffix during
-// development.
+// Must equal "version" in custom_components/tankstellen_austria/manifest.json:
+// const.py reads its CARD_VERSION from there, and the version banner compares
+// the two. If they differ, every user sees the reload banner and no reload can
+// clear it. Bump both in the same commit; tests/test_card_version.py checks.
 export const CARD_VERSION = "2.1.0";
 
 export const DOMAIN = "tankstellen_austria";
@@ -14,8 +11,8 @@ export const DYNAMIC_MANUAL_COOLDOWN_MS = 2 * 60 * 1000;
 
 // How long after a manual refresh the card looks for new data. The
 // coordinator debounces a requested refresh by 15 s (`cooldown=15` in
-// coordinator.py) and only then asks E-Control, so a check after 3 s
-// always found the old state and showed "no new data" on every press.
+// coordinator.py) and only then asks E-Control, so an earlier check would
+// find the old state and show "no new data" on every press.
 export const POST_REFRESH_CHECK_MS = 20 * 1000;
 
 // How often the card refetches history (short so the sparkline picks up

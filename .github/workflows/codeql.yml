@@ -14,8 +14,7 @@ name: CodeQL
 # commit or a four-day wait for the Tuesday cron.
 #
 # NOTE: GitHub reads dispatchability from the DEFAULT branch, not the
-# ref you target. This trigger does nothing until it lands on main —
-# `gh workflow run CodeQL --ref dev` returns HTTP 422 until then.
+# ref you target. Remove this trigger on main and it is gone for every ref.
 
 on:
   push:

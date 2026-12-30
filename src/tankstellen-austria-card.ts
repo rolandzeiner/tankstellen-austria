@@ -169,11 +169,12 @@ export class TankstellenAustriaCard extends LitElement {
   private _initDone = false;
   private _historyInterval: number | undefined;
   private _cooldownInterval: number | undefined;
-  // Manual-refresh post-fetch check (3s after the update_entity calls) and
-  // the reduce-motion cooldown wake-up are one-shot setTimeouts. Stored on
-  // the instance so disconnectedCallback can cancel them — otherwise a
-  // dashboard edit-mode flip leaves a pending callback that fires against
-  // a detached element and writes to a now-unobserved reactive prop.
+  // The manual-refresh post-fetch check (POST_REFRESH_CHECK_MS after the
+  // update_entity calls) and the reduce-motion cooldown wake-up are one-shot
+  // setTimeouts. Stored on the instance so disconnectedCallback can cancel
+  // them — otherwise a dashboard edit-mode flip leaves a pending callback
+  // that fires against a detached element and writes to a now-unobserved
+  // reactive prop.
   private _postRefreshTimeout: number | undefined;
   private _cooldownTimeout: number | undefined;
   // The 28-day analytics behind the chart, computed once per history

@@ -49,13 +49,11 @@ export default defineConfig(({ command, mode }) => {
           minify: dev
             ? false
             : {
-                // Keep console.* — do NOT flip this to true. The card's console
-                // calls are its only client-side failure signal: most sit in
-                // catch blocks where dropping the call turns a caught error
-                // into a silent one, and the console.info version banner is
-                // how you confirm which bundle the browser actually loaded.
-                // dropConsole is all-or-nothing, so keeping warn/error means
-                // keeping everything.
+                // Keep console.* — do NOT flip this to true. The card's
+                // console.warn calls are its only client-side failure signal:
+                // most sit in catch blocks, where dropping the call turns a
+                // caught error into a silent one. dropConsole is
+                // all-or-nothing.
                 compress: { dropConsole: false },
                 mangle: true,
                 codegen: true,

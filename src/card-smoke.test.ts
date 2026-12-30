@@ -3,7 +3,7 @@
  *
  * Component-level smoke coverage for the card and its editor.
  *
- * Two jobs, neither of which a green build proves on its own:
+ * Three jobs, none of which a green build proves on its own:
  *
  * 1. **The decorator check.** The build and this suite both read
  *    `experimentalDecorators` / `useDefineForClassFields` out of
