@@ -1,5 +1,7 @@
 """Tests for the Tankstellen Austria config flow."""
 
+from datetime import timedelta
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
@@ -8,6 +10,7 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.tankstellen_austria.api import (
     EControlConnectionError,
@@ -487,6 +490,54 @@ async def test_reconfigure_reloads_once(
     assert reload.call_count == 1
     assert entry.state is ConfigEntryState.LOADED
     assert entry.data[CONF_SCAN_INTERVAL] == 60
+
+
+@pytest.mark.parametrize("move", [False, True])
+@pytest.mark.parametrize(
+    ("setup", "state"),
+    [
+        (None, ConfigEntryState.LOADED),
+        ({"return_value": False}, ConfigEntryState.SETUP_ERROR),
+        ({"side_effect": ConfigEntryNotReady}, ConfigEntryState.SETUP_RETRY),
+    ],
+)
+async def test_options_flow_reloads_once(
+    hass: HomeAssistant,
+    mock_fetch,
+    setup: dict[str, Any] | None,
+    state: ConfigEntryState,
+    move: bool,
+) -> None:
+    """Saved options take effect at once, also when the setup had failed.
+
+    With and without a new location, which changes the unique_id as well.
+    """
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    await hass.config_entries.flow.async_configure(result["flow_id"], VALID_USER_INPUT)
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    if setup is not None:
+        with patch("custom_components.tankstellen_austria.async_setup_entry", **setup):
+            await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is state
+
+    settings = {key: value for key, value in VALID_USER_INPUT.items() if key != "name"}
+    if move:
+        settings["location"] = {"latitude": 47.0707, "longitude": 15.4395}
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {**settings, CONF_SCAN_INTERVAL: 60}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.update_interval == timedelta(minutes=60)
 
 
 async def test_reconfigure_cannot_connect(hass: HomeAssistant, mock_fetch) -> None:

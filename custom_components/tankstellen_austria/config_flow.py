@@ -8,7 +8,6 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
-    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -291,15 +290,15 @@ class TankstellenConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _save_and_abort(self, entry: ConfigEntry, **changes: Any) -> ConfigFlowResult:
-        """Write the entry and end the flow; the entry is reloaded exactly once.
+        """Write the entry and end the flow; a changed entry reloads once.
 
-        A loaded entry has the update listener from __init__.py, which reloads
-        on this write; a reloading abort next to it would reload twice. An
-        entry whose setup failed has no listener, so the flow reloads it here:
-        otherwise it says "successful" and the entry stays dead until the next
-        restart.
+        The update listener from __init__.py reloads on this write; a
+        reloading abort next to it would reload twice. It exists only after a
+        successful setup, so for an entry whose setup failed the flow reloads
+        here. Otherwise it would say "successful" while the entry stays as it
+        was: until its next retry, or for good after a setup error.
         """
-        if entry.state is ConfigEntryState.LOADED:
+        if entry.update_listeners:
             return self.async_update_and_abort(entry, **changes)
         return self.async_update_reload_and_abort(entry, **changes)
 
@@ -380,29 +379,32 @@ class TankstellenOptionsFlow(OptionsFlow):
                     dynamic_entity = user_input.get(CONF_DYNAMIC_ENTITY) or None
                     new_unique_id = _compute_unique_id(dynamic_entity, lat, lng)
                     options = _build_entry_data(user_input, lat, lng, fuel_types)
-                    if new_unique_id != self.config_entry.unique_id:
-                        for other in self.hass.config_entries.async_entries(DOMAIN):
-                            if (
-                                other.entry_id != self.config_entry.entry_id
-                                and other.unique_id == new_unique_id
-                            ):
-                                errors["base"] = "already_configured"
-                                break
-                        else:
-                            # The options go in with the unique_id, in one
-                            # write. Any write runs the update listener, and
-                            # its reload starts at once: after a write of the
-                            # unique_id alone it built the coordinator from
-                            # the old options, and the options saved a moment
-                            # later found no listener (the unload had removed
-                            # it), so the entry kept its old location or
-                            # tracker until the next restart.
-                            self.hass.config_entries.async_update_entry(
-                                self.config_entry,
-                                unique_id=new_unique_id,
-                                options=options,
+                    if new_unique_id != self.config_entry.unique_id and any(
+                        other.entry_id != self.config_entry.entry_id
+                        and other.unique_id == new_unique_id
+                        for other in self.hass.config_entries.async_entries(DOMAIN)
+                    ):
+                        errors["base"] = "already_configured"
+                    else:
+                        # The options go in with the unique_id, in one write.
+                        # Any write runs the update listener, and its reload
+                        # starts at once: after a write of the unique_id alone
+                        # it would build the coordinator from the old options,
+                        # and the options saved a moment later would find no
+                        # listener, since the unload removes it. Look for the
+                        # listener before the write for the same reason. There
+                        # is none after a failed setup, and then the reload
+                        # starts here, as in _save_and_abort.
+                        has_listener = bool(self.config_entry.update_listeners)
+                        self.hass.config_entries.async_update_entry(
+                            self.config_entry,
+                            unique_id=new_unique_id,
+                            options=options,
+                        )
+                        if not has_listener:
+                            self.hass.config_entries.async_schedule_reload(
+                                self.config_entry.entry_id
                             )
-                    if not errors:
                         return self.async_create_entry(data=options)
 
         return self.async_show_form(
