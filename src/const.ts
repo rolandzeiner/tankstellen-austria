@@ -2,7 +2,7 @@
 // const.py reads its CARD_VERSION from there, and the version banner compares
 // the two. If they differ, every user sees the reload banner and no reload can
 // clear it. Bump both in the same commit; tests/test_card_version.py checks.
-export const CARD_VERSION = "2.1.0";
+export const CARD_VERSION = "2.1.1";
 
 export const DOMAIN = "tankstellen_austria";
 
