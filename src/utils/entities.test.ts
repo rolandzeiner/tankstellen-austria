@@ -39,6 +39,20 @@ describe("findTankstellenEntities — auto-discovery", () => {
     expect(findTankstellenEntities(hass)).toEqual(["sensor.home_super_95"]);
   });
 
+  it("leaves out the next cheap window, which is a timestamp and not a price", () => {
+    const hass = makeHass(
+      { "sensor.home_diesel": available, "sensor.home_diesel_next_cheap_window": unavailable },
+      {
+        "sensor.home_diesel": { platform: "tankstellen_austria", translation_key: "fuel_die" },
+        "sensor.home_diesel_next_cheap_window": {
+          platform: "tankstellen_austria",
+          translation_key: "next_cheap_window",
+        },
+      },
+    );
+    expect(findTankstellenEntities(hass)).toEqual(["sensor.home_diesel"]);
+  });
+
   it("ignores other integrations' sensors", () => {
     const hass = makeHass(
       { "sensor.outdoor_temp": unavailable },

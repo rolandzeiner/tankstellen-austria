@@ -800,3 +800,34 @@ describe("live price changes", () => {
     expect(after[48]).toEqual({ time: now + 3000, value: 1.599 });
   });
 });
+
+describe("card picker suggestion", () => {
+  type Suggest = (h: HomeAssistant, entityId: string) => { config: Record<string, unknown> } | null;
+
+  const suggest = (entityId: string, platform: string, translation_key: string) => {
+    const { customCards } = window as unknown as {
+      customCards: Array<{ type: string; getEntitySuggestion: Suggest }>;
+    };
+    const entry = customCards.find((c) => c.type === "tankstellen-austria-card")!;
+    return entry.getEntitySuggestion(
+      hass({ entities: { [entityId]: { platform, translation_key } } }),
+      entityId,
+    );
+  };
+
+  it("offers the card for this integration's price sensors", () => {
+    expect(suggest("sensor.home_diesel", "tankstellen_austria", "fuel_die")).toEqual({
+      config: { type: "custom:tankstellen-austria-card", entities: ["sensor.home_diesel"] },
+    });
+  });
+
+  it("stays out of the way for anything else", () => {
+    expect(suggest("sensor.other", "template", "fuel_die")).toBeNull();
+    expect(
+      suggest("sensor.home_next_cheap_window", "tankstellen_austria", "next_cheap_window"),
+    ).toBeNull();
+    expect(
+      suggest("binary_sensor.home_cheap_window", "tankstellen_austria", "cheap_window"),
+    ).toBeNull();
+  });
+});

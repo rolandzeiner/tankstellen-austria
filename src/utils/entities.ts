@@ -5,7 +5,18 @@ import type { HomeAssistant } from "../types";
 // fuel_sup, fuel_gas), so the fuel code is recoverable from the registry.
 const FUEL_KEY_PREFIX = "fuel_";
 
-// Find all tankstellen_austria sensors.
+// Whether the registry knows this entity as one of our price sensors. The
+// integration has another sensor per fuel, the next cheap window, a
+// timestamp the card can't show as a price; its translation key tells the
+// two apart. An entry without a key counts as a price sensor.
+export function isPriceSensor(hass: HomeAssistant | undefined, entityId: string): boolean {
+  if (!entityId.startsWith("sensor.")) return false;
+  const entry = hass?.entities?.[entityId];
+  if (entry?.platform !== DOMAIN) return false;
+  return !entry.translation_key || entry.translation_key.startsWith(FUEL_KEY_PREFIX);
+}
+
+// Find all tankstellen_austria price sensors.
 //
 // The entity registry (`hass.entities`) comes first because it survives
 // unavailability: HA drops a sensor's extra attributes while it is
@@ -17,7 +28,7 @@ export function findTankstellenEntities(hass: HomeAssistant | undefined): string
   if (!hass || !hass.states) return [];
   return Object.keys(hass.states).filter((eid) => {
     if (!eid.startsWith("sensor.")) return false;
-    if (hass.entities?.[eid]?.platform === DOMAIN) return true;
+    if (isPriceSensor(hass, eid)) return true;
     const state = hass.states[eid];
     return Boolean(state?.attributes?.fuel_type && Array.isArray(state.attributes.stations));
   });

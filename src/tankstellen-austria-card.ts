@@ -38,7 +38,7 @@ import {
 import { brandTile } from "./utils/brand";
 import { estimateCardHeight } from "./utils/card-size";
 import { fromGrouped, normaliseConfig, toGrouped } from "./utils/config";
-import { findTankstellenEntities, fuelTypeOf } from "./utils/entities";
+import { findTankstellenEntities, fuelTypeOf, isPriceSensor } from "./utils/entities";
 import { hasPaymentMethods, matchesPaymentFilter, matchingPaymentMethods } from "./utils/payment";
 import { isClosingSoon } from "./utils/station";
 import { formatDistance, formatPrice, formatPriceShort, mapsUrl } from "./utils/price";
@@ -111,8 +111,7 @@ interface WindowWithCustomCards extends Window {
   preview: true,
   documentationURL: "https://github.com/rolandzeiner/tankstellen-austria",
   getEntitySuggestion: (hass: HomeAssistant, entityId: string) => {
-    if (!entityId.startsWith("sensor.")) return null;
-    if (hass?.entities?.[entityId]?.platform !== "tankstellen_austria") return null;
+    if (!isPriceSensor(hass, entityId)) return null;
     return {
       config: {
         type: "custom:tankstellen-austria-card",
