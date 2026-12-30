@@ -1,15 +1,19 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { Station } from "../types";
 import { isClosingSoon } from "./station";
 
 // 2026-10-21 is a Wednesday, 2026-10-24 a Saturday, 2026-10-25 a Sunday.
-// Local-time constructors, because isClosingSoon reads local wall-clock time.
-// E-Control groups Mon–Fri under the "MO" day code, so the WED cases read the
-// MO row.
-const WED = (h: number, m: number): Date => new Date(2026, 9, 21, h, m);
-const SAT = (h: number, m: number): Date => new Date(2026, 9, 24, h, m);
-const SUN = (h: number, m: number): Date => new Date(2026, 9, 25, h, m);
+// Austrian wall-clock times with their offset (summer time ended that Sunday
+// morning), so the cases hold whatever zone the tests run in. E-Control groups
+// Mon–Fri under the "MO" day code, so the WED cases read the MO row.
+const at = (day: string, h: number, m: number, offset: string): Date => {
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return new Date(`2026-10-${day}T${two(h)}:${two(m)}:00${offset}`);
+};
+const WED = (h: number, m: number): Date => at("21", h, m, "+02:00");
+const SAT = (h: number, m: number): Date => at("24", h, m, "+02:00");
+const SUN = (h: number, m: number): Date => at("25", h, m, "+01:00");
 
 function station(hours: Station["opening_hours"], open?: boolean): Station {
   const s: Station = { name: "Test" };
@@ -67,6 +71,18 @@ describe("isClosingSoon", () => {
     const late = [{ day: "MO", from: "06:00", to: "00:00" }];
     expect(isClosingSoon(station(late), WED(23, 45))).toBe(true);
     expect(isClosingSoon(station(late), WED(23, 0))).toBe(false);
+  });
+
+  it("reads the opening hours in Austrian time, not the viewer's", () => {
+    try {
+      for (const tz of ["UTC", "America/New_York", "Asia/Tokyo"]) {
+        vi.stubEnv("TZ", tz);
+        expect(isClosingSoon(station(WEEK), WED(19, 45)), tz).toBe(true);
+        expect(isClosingSoon(station(WEEK), WED(17, 45)), tz).toBe(false);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("ignores a malformed closing time", () => {

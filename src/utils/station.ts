@@ -1,14 +1,19 @@
 import type { Station } from "../types";
+import { zonedClock } from "./tz";
 
-// Returns true if the station is open but will close within 30 minutes (based
-// on the current local-time). E-Control groups Mon–Fri under the "MO" day code.
+// E-Control lists stations in Austria, so their opening hours are Austrian
+// time whatever zone the dashboard is viewed from.
+const STATION_TIME_ZONE = "Europe/Vienna";
+
+// Returns true if the station is open but will close within 30 minutes.
+// E-Control groups Mon–Fri under the "MO" day code.
 export function isClosingSoon(station: Station, now: Date = new Date()): boolean {
   if (station.open === false) return false;
   const hours = station.opening_hours ?? [];
   if (!hours.length) return false;
 
-  const dayOfWeek = now.getDay();
-  const dayCode = dayOfWeek === 0 ? "SO" : dayOfWeek === 6 ? "SA" : "MO";
+  const local = zonedClock(STATION_TIME_ZONE).parts(now.getTime());
+  const dayCode = local.weekday === 0 ? "SO" : local.weekday === 6 ? "SA" : "MO";
 
   const today = hours.find((h) => h.day === dayCode);
   if (!today || !today.to) return false;
@@ -22,15 +27,8 @@ export function isClosingSoon(station: Station, now: Date = new Date()): boolean
   const closeMin = parseInt(mStr, 10);
   if (!Number.isFinite(closeHour) || !Number.isFinite(closeMin)) return false;
 
-  const closing = new Date(now);
-  if (closeHour === 0 && closeMin === 0) {
-    // Closing at 00:00 means "midnight next day".
-    closing.setDate(closing.getDate() + 1);
-    closing.setHours(0, 0, 0, 0);
-  } else {
-    closing.setHours(closeHour, closeMin, 0, 0);
-  }
-
-  const diffMinutes = (closing.getTime() - now.getTime()) / 60000;
-  return diffMinutes > 0 && diffMinutes <= 30;
+  // Closing at 00:00 means midnight at the end of the day.
+  const closing = closeHour * 60 + closeMin || 24 * 60;
+  const minutesLeft = closing - (local.hour * 60 + local.minute);
+  return minutesLeft > 0 && minutesLeft <= 30;
 }
