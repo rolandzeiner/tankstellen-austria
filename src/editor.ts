@@ -55,7 +55,7 @@ import {
   type LovelaceCardEditor,
   type TankstellenCardYaml,
 } from "./types";
-import { fuelTypeOf } from "./utils/entities";
+import { fuelTypeOf, otherSensors } from "./utils/entities";
 import { getFuelName, translate, type TranslateContext } from "./localize/localize";
 import { editorStyles } from "./styles";
 import { OPTION_DEFAULTS, toGrouped } from "./utils/config";
@@ -447,13 +447,14 @@ export class TankstellenAustriaCardEditor extends LitElement implements Lovelace
           .data=${{ entities: this._config.entities }}
           .schema=${[
             {
-              // Only this integration's sensors: an unrelated `sensor.*`
+              // Only this integration's price sensors: any other `sensor.*`
               // would render an empty card.
               name: "entities",
               selector: {
                 entity: {
                   multiple: true,
                   filter: { domain: "sensor", integration: "tankstellen_austria" },
+                  exclude_entities: otherSensors(this.hass),
                 },
               },
             },

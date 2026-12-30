@@ -16,6 +16,15 @@ export function isPriceSensor(hass: HomeAssistant | undefined, entityId: string)
   return !entry.translation_key || entry.translation_key.startsWith(FUEL_KEY_PREFIX);
 }
 
+// Our sensors that aren't price sensors. HA's entity selector can filter by
+// integration but not by translation key, so the editor names them.
+export function otherSensors(hass: HomeAssistant | undefined): string[] {
+  return Object.entries(hass?.entities ?? {})
+    .filter(([eid, entry]) => entry.platform === DOMAIN && eid.startsWith("sensor."))
+    .map(([eid]) => eid)
+    .filter((eid) => !isPriceSensor(hass, eid));
+}
+
 // Find all tankstellen_austria price sensors.
 //
 // The entity registry (`hass.entities`) comes first because it survives

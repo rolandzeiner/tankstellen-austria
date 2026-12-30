@@ -101,6 +101,30 @@ describe("editor layout", () => {
     expect(form.closest("ha-expansion-panel")).toBeNull();
   });
 
+  it("offers only the price sensors, not the next cheap window", async () => {
+    const { el } = await mount({});
+    const platform = "tankstellen_austria";
+    el.hass = {
+      ...hass(),
+      entities: {
+        "sensor.home_diesel": { platform, translation_key: "fuel_die" },
+        "sensor.home_diesel_next_cheap_window": { platform, translation_key: "next_cheap_window" },
+        "binary_sensor.home_diesel_cheap_window": { platform, translation_key: "cheap_window" },
+        "sensor.outside_temperature": { platform: "other" },
+      },
+    };
+    await el.updateComplete;
+    const [field] = $<Form>(el, 'ha-form[data-form="entities"]')!.schema;
+    expect(field).toMatchObject({
+      selector: {
+        entity: {
+          filter: { domain: "sensor", integration: platform },
+          exclude_entities: ["sensor.home_diesel_next_cheap_window"],
+        },
+      },
+    });
+  });
+
   it("says in each panel's summary what the group is set to", async () => {
     const summary = async (config: Record<string, unknown>) => {
       const { el } = await mount(config);
