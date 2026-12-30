@@ -223,12 +223,43 @@ describe("tankstellen-austria-card", () => {
     expect(t.indexOf("Teststation Süd")).toBeLessThan(t.indexOf("Teststation Nord"));
   });
 
-  it("shows the no-data state when no sensor is found", async () => {
+  it("shows the no-data state when there is no sensor to discover", async () => {
     const el = await mount<Card>("tankstellen-austria-card", (e) => {
-      e.setConfig({ type: "x", entities: ["sensor.missing"] });
-      e.hass = hass();
+      e.setConfig({ type: "x" });
+      e.hass = hass({ states: {} });
     });
     expect(el.shadowRoot?.querySelector(".empty:not([role])")).not.toBeNull();
+    expect(el.shadowRoot?.querySelector("ha-alert")).toBeNull();
+  });
+
+  it("names each configured sensor that is gone, beside the ones that are there", async () => {
+    const alerts = (el: Card): (string | undefined)[] =>
+      [...el.shadowRoot!.querySelectorAll('ha-alert[alert-type="warning"]')].map((a) =>
+        a.textContent?.trim(),
+      );
+    const mountWith = (entities: string[], language = "en"): Promise<Card> =>
+      mount<Card>("tankstellen-austria-card", (e) => {
+        e.setConfig({ type: "x", entities });
+        e.hass = hass({ language });
+      });
+
+    const none = await mountWith(["sensor.gone", "sensor.also_gone"]);
+    expect(alerts(none)).toEqual([
+      "Entity not available: sensor.gone",
+      "Entity not available: sensor.also_gone",
+    ]);
+    expect(text(none)).not.toContain("No data available");
+
+    const some = await mountWith(["sensor.tankstellen_diesel", "sensor.gone"], "de");
+    expect(alerts(some)).toEqual(["Entität nicht verfügbar: sensor.gone"]);
+    expect(some.shadowRoot!.querySelectorAll(".st")).toHaveLength(STATIONS.length);
+
+    // It goes once the sensor is back.
+    const back = hass({ language: "de" });
+    back.states["sensor.gone"] = back.states["sensor.tankstellen_diesel"]!;
+    some.hass = back;
+    await some.updateComplete;
+    expect(alerts(some)).toEqual([]);
   });
 
   it("re-renders for a tracked sensor and ignores unrelated state changes", async () => {

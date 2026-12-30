@@ -3,7 +3,8 @@
     "version": "Version",
     "invalid_configuration": "Ungültige Konfiguration",
     "loading": "Lädt…",
-    "no_data": "Keine Daten verfügbar"
+    "no_data": "Keine Daten verfügbar",
+    "entity_unavailable": "Entität nicht verfügbar: {entity}"
   },
   "card": {
     "cheapest": "günstigster",

@@ -479,12 +479,17 @@ export class TankstellenAustriaCard extends LitElement {
 
     const entities = this._resolveEntities();
     const activeTab = this._activeTab >= entities.length ? 0 : this._activeTab;
+    const missing = this._renderMissingEntities();
 
     if (!entities.length) {
       return html`
         <ha-card>
           ${this._versionBanner()}
-          <div class="empty">${this._t("no_data")}</div>
+          ${
+            missing.length > 0
+              ? html`<div class="body">${missing}</div>`
+              : html`<div class="empty">${this._t("no_data")}</div>`
+          }
           ${this._renderFooter(undefined)}
         </ha-card>
       `;
@@ -504,6 +509,7 @@ export class TankstellenAustriaCard extends LitElement {
           role=${entities.length > 1 ? "tabpanel" : nothing}
           aria-labelledby=${entities.length > 1 ? `tsa-tab-${activeTab}` : nothing}
         >
+          ${missing}
           ${
             this._apiMaintenance && active.state === "unavailable"
               ? html`<ha-alert alert-type="info" role="status">
@@ -526,6 +532,18 @@ export class TankstellenAustriaCard extends LitElement {
         ${this._renderFooter(attribution)}
       </ha-card>
     `;
+  }
+
+  // Sensors the config names that Home Assistant doesn't have (removed,
+  // renamed, a typo), in the wording HA's own cards use for it.
+  private _renderMissingEntities(): TemplateResult[] {
+    return (this._config.entities ?? [])
+      .filter((entity) => !this.hass.states[entity])
+      .map(
+        (entity) => html`<ha-alert alert-type="warning"
+          >${translate("common.entity_unavailable", this._ctx(), { entity })}</ha-alert
+        >`,
+      );
   }
 
   // E-Control attribution + brand-link footer. Mirrors the Ladestellen

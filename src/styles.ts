@@ -70,6 +70,9 @@ export const cardStyles = css`
     display: block;
     margin: var(--ha-space-3, 12px) var(--tankst-pad) 0;
   }
+  ha-alert:last-child {
+    margin-block-end: var(--ha-space-3, 12px);
+  }
   .empty {
     padding: 24px var(--tankst-pad);
     text-align: center;
