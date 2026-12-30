@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.tankstellen_austria.const import (
     CONF_DYNAMIC_ENTITY,
@@ -21,8 +21,6 @@ from custom_components.tankstellen_austria.const import (
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
-
-pytest_plugins = ["pytest_homeassistant_custom_component"]
 
 
 def make_response_cm(resp: Any) -> MagicMock:

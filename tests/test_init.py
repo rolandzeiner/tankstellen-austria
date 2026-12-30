@@ -19,7 +19,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.tankstellen_austria import async_remove_entry
 from custom_components.tankstellen_austria.card_registration import (
@@ -59,7 +59,7 @@ async def test_websocket_card_version_returns_const(hass: HomeAssistant) -> None
     We invoke the inner async handler directly via its wrapped attribute
     rather than spinning up the real ``http`` + ``websocket_api`` stack —
     the latter leaves daemon threads behind that fail the
-    ``pytest-homeassistant-custom-component`` thread-leak teardown check.
+    ``pytest-homeassistant`` thread-leak teardown check.
     The ``send_result`` payload is the contract; the dispatch wrapper is
     HA-owned and not what we're guarding here.
     """
