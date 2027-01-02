@@ -101,20 +101,12 @@ class JSModuleRegistration:
         still rewrite the Lovelace resource pointing at a non-existent
         file.
         """
-        # `http` is a soft dependency via manifest `after_dependencies`, so
-        # it may not be loaded in the pytest env (pytest-homeassistant does
-        # not bootstrap `http` automatically). Skip instead of crashing when
-        # absent — production installs always have it loaded.
-        if getattr(self.hass, "http", None) is None:
-            _LOGGER.debug("http component not available; skipping card registration")
-            return
         if not (Path(__file__).parent / "www" / CARD_FILENAME).is_file():
             _LOGGER.warning(
                 "Card JS not found at %s",
                 Path(__file__).parent / "www" / CARD_FILENAME,
             )
             return
-        await self._async_register_path()
         if self.lovelace is not None and self._is_storage_mode():
             await self._async_load_resources()
             await self._async_register_module()
@@ -136,15 +128,24 @@ class JSModuleRegistration:
                 return bool(value == "storage")
         return False
 
-    async def _async_register_path(self) -> None:
+    async def async_register_path(self) -> None:
         """Mount the whole www/ directory under URL_BASE.
 
         Tankstellen serves the card bundle alongside ``e-control_logo.svg``
         (and any future static assets) from the same directory, so we
-        register the directory rather than the single file. Caller is
-        responsible for confirming the card JS file exists before
-        invoking this method.
+        register the directory rather than the single file. A missing
+        bundle is reported by ``async_register``.
+
+        Called from `async_setup`, never from the started event: a page asks
+        for the bundle once, and a 404 leaves the card out until a reload.
         """
+        # `http` is a soft dependency via manifest `after_dependencies`, so
+        # it may not be loaded in the pytest env (pytest-homeassistant does
+        # not bootstrap `http` automatically). Skip instead of crashing when
+        # absent — production installs always have it loaded.
+        if getattr(self.hass, "http", None) is None:
+            _LOGGER.debug("http component not available; not serving the card")
+            return
         www_dir = Path(__file__).parent / "www"
         try:
             await self.hass.http.async_register_static_paths(
