@@ -578,3 +578,33 @@ async def test_the_bundle_is_served_while_ha_is_starting(
     response = await client.get(CARD_URL)
 
     assert response.status == HTTPStatus.OK
+
+
+async def test_an_entry_added_after_the_last_one_brings_the_card_back(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_fetch: AsyncMock,
+    _disable_card_path_skip,
+) -> None:
+    """Without a restart: `async_setup` doesn't run a second time."""
+
+    async def _add() -> MockConfigEntry:
+        entry = _make_entry()
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        return entry
+
+    assert await async_setup_component(hass, "http", {})
+    _stub_static(hass)
+    resources = _stored_lovelace(hass, hass_storage)
+    first = await _add()
+    registered = [item["url"] for item in resources.async_items()]
+    assert registered
+
+    await hass.config_entries.async_remove(first.entry_id)
+    await hass.async_block_till_done()
+    assert resources.async_items() == []
+
+    await _add()
+    assert [item["url"] for item in resources.async_items()] == registered

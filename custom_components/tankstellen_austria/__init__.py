@@ -17,6 +17,7 @@ from homeassistant.core import CoreState, Event, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util.hass_dict import HassKey
 
 from .card_registration import JSModuleRegistration
 from .const import CARD_VERSION, DOMAIN
@@ -28,6 +29,9 @@ from .coordinator import (
 from .outage import async_clear_outage
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# Set once the last entry has taken the card's dashboard resource with it.
+_CARD_WITHDRAWN: HassKey[bool] = HassKey(f"{DOMAIN}_card_withdrawn")
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -92,6 +96,10 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: TankstellenConfigEntry) -> bool:
     """Set up Tankstellen Austria from a config entry."""
+    if hass.data.pop(_CARD_WITHDRAWN, False):
+        # async_setup, which registers the card, runs once per HA start.
+        await JSModuleRegistration(hass).async_register()
+
     coordinator = TankstellenCoordinator(hass, entry)
     # First refresh raises ConfigEntryNotReady on fetch failure. Wire
     # teardown only AFTER it succeeds — running async_teardown on a
@@ -172,3 +180,4 @@ async def async_remove_entry(
     # Nothing is left to report an outage for.
     async_clear_outage(hass)
     await JSModuleRegistration(hass).async_unregister()
+    hass.data[_CARD_WITHDRAWN] = True
