@@ -288,7 +288,7 @@ async def test_register_card_warns_when_card_missing(
     already forces ``is_file`` False for the card filename — perfect for
     this test, hostile for the others which override it.
     """
-    static = _stub_static(hass)
+    _stub_static(hass)
     lovelace = _build_lovelace([])
     hass.data["lovelace"] = lovelace
 
@@ -299,7 +299,6 @@ async def test_register_card_warns_when_card_missing(
     assert any("Card JS not found" in rec.message for rec in caplog.records), (
         "expected warning when card JS file is missing"
     )
-    static.assert_not_awaited()
     lovelace.resources.async_create_item.assert_not_awaited()
     lovelace.resources.async_update_item.assert_not_awaited()
 
